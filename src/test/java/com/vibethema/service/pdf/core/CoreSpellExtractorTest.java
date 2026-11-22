@@ -35,12 +35,11 @@ class CoreSpellExtractorTest {
                 Sorcerous Workings
                 Unrelated section.
                 """;
-        var extractor = new CoreSpellExtractor();
-        extractor.setOverrideOutputPath(output);
+        var extractor = new CoreSpellExtractor("test-source", output);
         Locale original = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-            extractor.extractAndSave(text, "");
+            extractor.extractAndSave(text);
         } finally {
             Locale.setDefault(original);
         }
@@ -58,8 +57,7 @@ class CoreSpellExtractorTest {
 
     @Test
     void rejectsIncompleteSpellMetadataBeforeWriting() {
-        var extractor = new CoreSpellExtractor();
-        extractor.setOverrideOutputPath(output);
+        var extractor = new CoreSpellExtractor("test-source", output);
         String text =
                 """
                 Terrestrial Circle Spells
@@ -68,7 +66,7 @@ class CoreSpellExtractorTest {
                 Keywords: None
                 A duration was missing from the source.
                 """;
-        assertThrows(IOException.class, () -> extractor.extractAndSave(text, ""));
+        assertThrows(IOException.class, () -> extractor.extractAndSave(text));
         assertFalse(Files.exists(output.resolve("spells")));
     }
 }

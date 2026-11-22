@@ -163,12 +163,13 @@ size is A4 and the default base theme is Dark.
 
 ## PDF import/export
 
-`PdfExtractor` coordinates PDFBox extraction. Core-book extraction currently reads fixed page ranges for charms,
-sorcery, equipment, merits, and keywords, then delegates to the specialized extractors under `service/pdf/core`.
+`PdfExtractor` coordinates PDFBox extraction and shares named page ranges between preflight and extraction.
+`SourceInstaller` stages and publishes the catalog. The specialized extractors live under `service/pdf/core`.
 
-`BaseCharmExtractor` normalizes text and resolves prerequisite groups. Charm IDs are stable UUID v3-style values
-derived from source, kind, native owner, name, and Ability; spells and equipment also use deterministic UUID-based identities. Never invent
-or hardcode imported charm IDs.
+`CoreCharmExtractor` finds Charm sections and delegates metadata parsing, description cleanup, prerequisite
+resolution, and JSON writing. It passes the Solar Charm IDs back to `PdfExtractor` for named artifact import.
+Charm IDs are stable UUID v3-style values derived from source, kind, native owner, name, and Ability. Spells and
+equipment also use deterministic UUID-based identities. Never invent or hardcode imported Charm IDs.
 
 `PdfImportRegressionTest` uses local, Git-ignored source/reference data when available. Copyrighted PDFs and extracted
 JSON must not be committed. `PdfImportTool` provides a headless extraction path:

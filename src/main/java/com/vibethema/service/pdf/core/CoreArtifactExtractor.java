@@ -52,11 +52,14 @@ public class CoreArtifactExtractor {
 
     private record Node(Evocation evocation, String metadataAndDescription) {}
 
-    public void extractAndSave(String text, String sourceId, Path output) throws IOException {
+    public void extractAndSave(
+            String text, String sourceId, Path output, Map<String, String> solarCharmIds)
+            throws IOException {
         String content = text.replace("\r\n", "\n");
         content = PAGE_FURNITURE.matcher(content).replaceAll("");
         content = SIDEBAR.matcher(content).replaceAll("");
-        Map<String, String> solarCharms = solarCharmIds(output.resolve("charms/solar"));
+        Map<String, String> solarCharms = new LinkedHashMap<>();
+        solarCharmIds.forEach((name, id) -> solarCharms.put(normalize(name), id));
         List<Artifact> artifacts = new ArrayList<>();
         Matcher heading = ARTIFACT.matcher(content);
         boolean found = heading.find();
@@ -207,18 +210,6 @@ public class CoreArtifactExtractor {
             result.add(PrerequisiteRule.charm(id));
         }
         return result;
-    }
-
-    private Map<String, String> solarCharmIds(Path directory) throws IOException {
-        Map<String, String> ids = new LinkedHashMap<>();
-        try (var files = Files.list(directory)) {
-            for (Path file : files.filter(path -> path.toString().endsWith(".json")).toList()) {
-                for (var charm : charmJson.read(file).charms) {
-                    ids.put(normalize(charm.getName()), charm.getId());
-                }
-            }
-        }
-        return ids;
     }
 
     private static Armor.ArmorData armor(

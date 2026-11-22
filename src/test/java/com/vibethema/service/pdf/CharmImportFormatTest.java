@@ -6,9 +6,8 @@ import com.google.gson.JsonParser;
 import com.vibethema.model.ExaltType;
 import com.vibethema.model.mystic.CharmKind;
 import com.vibethema.service.*;
-import com.vibethema.service.pdf.base.BaseCharmExtractor;
+import com.vibethema.service.pdf.core.CoreCharmExtractor;
 import java.nio.file.*;
-import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,51 +16,38 @@ class CharmImportFormatTest {
 
     @Test
     void extractorWritesNativeFamilyFoldersAndUnownedMartialArts() throws Exception {
-        class Extractor extends BaseCharmExtractor {
-            @Override
-            public void extractAndSave(String text, String suffix) {}
+        var solarIds =
+                new CoreCharmExtractor("test-source", directory)
+                        .extractAndSave(
+                                """
+                                Test Solar
+                                Cost: 2m; Mins: Melee 2, Essence 1
+                                Type: Supplemental
+                                Keywords: None
+                                Duration: Instant
+                                Prerequisite Charms: None
+                                The Solar strikes once.
 
-            void write() throws Exception {
-                exaltType = ExaltType.SOLAR;
-                setOverrideOutputPath(directory);
-                saveCharms(
-                        Map.of(
-                                "Melee",
-                                List.of(
-                                        new LinkedHashMap<>(
-                                                Map.of(
-                                                        "id",
-                                                        "solar",
-                                                        "name",
-                                                        "Test Solar",
-                                                        "ability",
-                                                        "Melee")))),
-                        "",
-                        false);
-                saveCharms(
-                        Map.of(
-                                "Test Style",
-                                List.of(
-                                        new LinkedHashMap<>(
-                                                Map.of(
-                                                        "id",
-                                                        "ma",
-                                                        "name",
-                                                        "Test Technique",
-                                                        "ability",
-                                                        "Test Style")))),
-                        "",
-                        true);
-            }
-        }
-        new Extractor().write();
+                                Snake Style
+
+                                Test Technique
+                                Cost: 3m; Mins: Martial Arts 2, Essence 1
+                                Type: Reflexive
+                                Keywords: None
+                                Duration: Instant
+                                Prerequisite Charms: None
+                                The martial artist dodges once.
+                                """);
         Path solar = directory.resolve("charms/solar/melee.json");
-        Path martial = directory.resolve("charms/martial_arts/test-style.json");
+        Path martial = directory.resolve("charms/martial_arts/snake-style.json");
         assertTrue(Files.exists(solar));
         assertTrue(Files.exists(martial));
         assertTrue(Files.exists(directory.resolve("charms/charm-schema.json")));
         CharmJson codec = new CharmJson();
-        assertEquals(ExaltType.SOLAR, codec.read(solar).charms.getFirst().getExaltType());
+        var solarCharm = codec.read(solar).charms.getFirst();
+        assertEquals(ExaltType.SOLAR, solarCharm.getExaltType());
+        assertEquals("The Solar strikes once.", solarCharm.getFullText());
+        assertEquals(java.util.Map.of("Test Solar", solarCharm.getId()), solarIds);
         assertEquals(CharmKind.MARTIAL_ARTS, codec.read(martial).charms.getFirst().getKind());
         assertNull(codec.read(martial).charms.getFirst().getExaltType());
         assertFalse(

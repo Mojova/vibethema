@@ -1,12 +1,13 @@
 package com.vibethema.service.pdf.core;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.vibethema.model.mystic.AnimaLevel;
 import com.vibethema.service.DefinitionId;
-import com.vibethema.service.PathService;
-import com.vibethema.service.pdf.base.BaseCharmExtractor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,14 +16,22 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Imports descriptive anima effects only; costs and conditions remain in the effect text. */
-public class CoreAnimaExtractor extends BaseCharmExtractor {
+public class CoreAnimaExtractor {
     private static final Pattern HEADING =
             Pattern.compile("(?m)^(?:(Dawn|Zenith|Twilight|Night|Eclipse) )?Anima Effects[ \\t]*$");
     private static final List<String> GROUPS =
             List.of("Universal", "Dawn", "Zenith", "Twilight", "Night", "Eclipse");
 
-    @Override
-    public void extractAndSave(String text, String suffix) throws IOException {
+    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+    private final String sourceId;
+    private final Path output;
+
+    public CoreAnimaExtractor(String sourceId, Path output) {
+        this.sourceId = sourceId;
+        this.output = output;
+    }
+
+    public void extractAndSave(String text) throws IOException {
         // Printed pages 175-177 span PDF pages 176-178. Remove running page furniture before
         // splitting so the Eclipse effects continue cleanly across the page boundary.
         text =
@@ -83,19 +92,14 @@ public class CoreAnimaExtractor extends BaseCharmExtractor {
 
         abilities.add(1, extractLevels(text, starts.getFirst()));
 
-        var outDir =
-                (overrideOutputPath != null
-                                ? overrideOutputPath
-                                : PathService.getOfficialSourcePath(sourceId))
-                        .resolve("anima");
+        Path outDir = output.resolve("anima");
         Files.createDirectories(outDir);
         Map<String, Object> wrapper = new LinkedHashMap<>();
         wrapper.put("version", "1.1.0");
         wrapper.put("sourceId", sourceId);
         wrapper.put("animaAbilities", abilities);
         try (var writer =
-                Files.newBufferedWriter(
-                        outDir.resolve("anima" + suffix + ".json"), StandardCharsets.UTF_8)) {
+                Files.newBufferedWriter(outDir.resolve("anima.json"), StandardCharsets.UTF_8)) {
             gson.toJson(wrapper, writer);
         }
     }

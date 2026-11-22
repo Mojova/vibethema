@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.vibethema.model.equipment.Armor;
 import com.vibethema.model.equipment.Weapon;
 import com.vibethema.service.DefinitionId;
-import com.vibethema.service.EquipmentDataService;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -36,22 +35,27 @@ public class CoreEquipmentExtractor {
                         + "Light\\h+[^\\r\\n]*\\RMedium\\h+[^\\r\\n]*\\RHeavy\\h+[^\\r\\n]*\\R");
 
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-    private Path overrideOutputPath;
-    private String sourceId = "exalted-3e-core";
+    private final String sourceId;
+    private final Path output;
+
+    public CoreEquipmentExtractor(String sourceId, Path output) {
+        this.sourceId = sourceId;
+        this.output = output;
+    }
 
     private record EquipmentEntry(String name, String description, List<String> tags) {}
 
-    public void setOverrideOutputPath(Path path) {
-        this.overrideOutputPath = path;
-    }
-
-    public void setSourceId(String sourceId) {
-        this.sourceId = sourceId;
-    }
-
-    public void extractAndSaveTags(String text) throws IOException {
-        // A tag description can continue after a running header on the next page.
+    public void extractAndSave(String text) throws IOException {
+        // A tag or description can continue after a running header on the next page.
         String content = PAGE_FURNITURE.matcher(text).replaceAll("");
+        saveTags(content);
+        String templates = content.replace("\r\n", "\n");
+        saveWeapons(ARTIFACT_MELEE_TABLE.matcher(templates).replaceAll(""));
+        saveArmor(templates);
+        saveDefaultUnarmedWeapon();
+    }
+
+    private void saveTags(String content) throws IOException {
         Map<String, List<Map<String, String>>> output = new LinkedHashMap<>();
         output.put("melee", parseTags(content, "melee", null, "Dual Wielding"));
         output.put("thrown", parseTags(content, "thrown", "Thrown Weapons", "Archery Weapons"));
@@ -59,10 +63,7 @@ public class CoreEquipmentExtractor {
                 "archery", parseTags(content, "archery", "Archery Weapons", "Special Materials"));
         output.put("armor", parseTags(content, "armor", "Mundane Armor", "Artifacts"));
 
-        Path filePath =
-                overrideOutputPath != null
-                        ? overrideOutputPath.resolve("equipment/equipment_tags.json")
-                        : EquipmentDataService.getEquipmentTagsPath();
+        Path filePath = this.output.resolve("equipment/equipment_tags.json");
         Files.createDirectories(filePath.getParent());
 
         try (Writer writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
@@ -70,9 +71,7 @@ public class CoreEquipmentExtractor {
         }
     }
 
-    public void extractAndSaveWeapons(String text) throws IOException {
-        String content = PAGE_FURNITURE.matcher(text).replaceAll("").replace("\r\n", "\n");
-        content = ARTIFACT_MELEE_TABLE.matcher(content).replaceAll("");
+    private void saveWeapons(String content) throws IOException {
         Map<String, Weapon.WeaponData> weapons = new LinkedHashMap<>();
         parseWeaponSection(content, "Melee Weapons", "Tags", Weapon.WeaponType.MORTAL, weapons);
         parseWeaponSection(content, "Thrown Weapons", "Tags", Weapon.WeaponType.MORTAL, weapons);
@@ -101,16 +100,35 @@ public class CoreEquipmentExtractor {
                 Weapon.WeaponType.ARTIFACT,
                 weapons);
 
-        Path output =
-                overrideOutputPath == null
-                        ? EquipmentDataService.getWeaponsPath()
-                        : overrideOutputPath.resolve("equipment/weapons");
-        Files.createDirectories(output);
+        Path directory = Files.createDirectories(output.resolve("equipment/weapons"));
         for (Weapon.WeaponData weapon : weapons.values()) {
             // The importer writes Unarmed with the permanent ID used by new characters.
             if (!weapon.name.equals("Unarmed")) {
-                Files.writeString(output.resolve(weapon.id + ".json"), gson.toJson(weapon));
+                Files.writeString(directory.resolve(weapon.id + ".json"), gson.toJson(weapon));
             }
+        }
+    }
+
+    private void saveDefaultUnarmedWeapon() throws IOException {
+        Map<String, Object> unarmed = new LinkedHashMap<>();
+        unarmed.put("id", Weapon.UNARMED_ID);
+        unarmed.put("name", "Unarmed");
+        unarmed.put("range", "CLOSE");
+        unarmed.put("type", "MORTAL");
+        unarmed.put("category", "LIGHT");
+        unarmed.put("accuracy", 0);
+        unarmed.put("damage", 0);
+        unarmed.put("defense", 0);
+        unarmed.put("overwhelming", 1);
+        unarmed.put("attunement", 0);
+        unarmed.put("equipped", false);
+        unarmed.put("tags", Arrays.asList("Bashing", "Brawl", "Grappling", "Natural"));
+
+        Path outDir = output.resolve("equipment/weapons");
+        Files.createDirectories(outDir);
+        Path filePath = outDir.resolve(Weapon.UNARMED_ID + ".json");
+        try (Writer writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
+            gson.toJson(unarmed, writer);
         }
     }
 
@@ -157,8 +175,7 @@ public class CoreEquipmentExtractor {
         }
     }
 
-    public void extractAndSaveArmor(String text) throws IOException {
-        String content = PAGE_FURNITURE.matcher(text).replaceAll("").replace("\r\n", "\n");
+    private void saveArmor(String content) throws IOException {
         Map<String, Armor.ArmorData> armors = new LinkedHashMap<>();
         parseArmorSection(content, "Mundane Armor", "Tags", Armor.ArmorType.MORTAL, armors);
         parseArmorSection(
@@ -168,13 +185,9 @@ public class CoreEquipmentExtractor {
                 Armor.ArmorType.ARTIFACT,
                 armors);
 
-        Path output =
-                overrideOutputPath == null
-                        ? EquipmentDataService.getArmorsPath()
-                        : overrideOutputPath.resolve("equipment/armors");
-        Files.createDirectories(output);
+        Path directory = Files.createDirectories(output.resolve("equipment/armors"));
         for (Armor.ArmorData armor : armors.values()) {
-            Files.writeString(output.resolve(armor.id + ".json"), gson.toJson(armor));
+            Files.writeString(directory.resolve(armor.id + ".json"), gson.toJson(armor));
         }
     }
 

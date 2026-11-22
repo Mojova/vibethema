@@ -1,7 +1,8 @@
 package com.vibethema.service.pdf.core;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.vibethema.service.DefinitionId;
-import com.vibethema.service.pdf.base.BaseCharmExtractor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,10 +11,18 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class CoreMeritExtractor extends BaseCharmExtractor {
+public class CoreMeritExtractor {
 
-    @Override
-    public void extractAndSave(String text, String suffix) throws IOException {
+    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+    private final String sourceId;
+    private final Path output;
+
+    public CoreMeritExtractor(String sourceId, Path output) {
+        this.sourceId = sourceId;
+        this.output = output;
+    }
+
+    public void extractAndSave(String text) throws IOException {
         // Pre-process: Strip Core Book page-junk blocks
         text =
                 text.replaceAll(
@@ -98,7 +107,7 @@ public class CoreMeritExtractor extends BaseCharmExtractor {
                 descRaw.append(lines[j]).append("\n");
             }
 
-            String fullDescription = super.cleanDescription(descRaw.toString());
+            String fullDescription = CorePdfDescription.clean(descRaw.toString());
             String meritId = DefinitionId.forMerit(sourceId, name);
 
             Map<String, Object> meritMap = new LinkedHashMap<>();
@@ -118,7 +127,7 @@ public class CoreMeritExtractor extends BaseCharmExtractor {
         }
 
         if (merits.isEmpty()) throw new IOException("No Core merits found");
-        saveMerits(merits, suffix);
+        saveMerits(merits);
     }
 
     private List<Integer> parseRatings(String rawDots) {
@@ -161,23 +170,11 @@ public class CoreMeritExtractor extends BaseCharmExtractor {
         return count;
     }
 
-    @Override
-    protected String cleanDescription(String text) {
-        // Use base class logic but filter out Merit-specific artifacts if needed
-        return super.cleanDescription(text);
-    }
-
-    private void saveMerits(List<Map<String, Object>> merits, String suffix) throws IOException {
-        Path outDir =
-                overrideOutputPath != null
-                        ? overrideOutputPath.resolve("merits")
-                        : com.vibethema.service.CharmDataService.getUserCharmsPath()
-                                .getParent()
-                                .resolve("merits");
-
+    private void saveMerits(List<Map<String, Object>> merits) throws IOException {
+        Path outDir = output.resolve("merits");
         if (!Files.exists(outDir)) Files.createDirectories(outDir);
 
-        Path filePath = outDir.resolve("merits" + suffix + ".json");
+        Path filePath = outDir.resolve("merits.json");
         try (java.io.Writer writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
             Map<String, Object> wrapper = new LinkedHashMap<>();
             wrapper.put("version", "1.0.0");

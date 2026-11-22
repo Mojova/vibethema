@@ -20,7 +20,7 @@ class CoreAnimaExtractorTest {
     @Test
     void importsTextMetadataAndContinuationWithoutSurroundingSections() throws Exception {
         var extractor = extractor("test-source");
-        extractor.extractAndSave(sample(), "");
+        extractor.extractAndSave(sample());
         JsonObject result = read();
         assertEquals("test-source", result.get("sourceId").getAsString());
         var abilities = result.getAsJsonArray("animaAbilities");
@@ -66,9 +66,9 @@ class CoreAnimaExtractorTest {
         assertEquals(
                 DefinitionId.from("test-source", "anima", "SOLAR", "Eclipse"),
                 eclipse.get("id").getAsString());
-        extractor.extractAndSave(sample(), "");
+        extractor.extractAndSave(sample());
         assertEquals(result, read(), "Reimports must produce identical data");
-        extractor("another-source").extractAndSave(sample(), "");
+        extractor("another-source").extractAndSave(sample());
         assertNotEquals(
                 universal.get("id"),
                 read().getAsJsonArray("animaAbilities").get(0).getAsJsonObject().get("id"));
@@ -85,8 +85,7 @@ class CoreAnimaExtractorTest {
                     sample().replace("Glowing", "Missing"),
                     sample().replace("It takes about an hour", "Missing")
                 }) {
-            assertThrows(
-                    IOException.class, () -> extractor("test-source").extractAndSave(text, ""));
+            assertThrows(IOException.class, () -> extractor("test-source").extractAndSave(text));
             assertFalse(Files.exists(output.resolve("anima/anima.json")));
         }
     }
@@ -99,7 +98,7 @@ class CoreAnimaExtractorTest {
             var stripper = new PDFTextStripper();
             stripper.setStartPage(176);
             stripper.setEndPage(178);
-            extractor("exalted-3e-core").extractAndSave(stripper.getText(document), "");
+            extractor("exalted-3e-core").extractAndSave(stripper.getText(document));
         }
         var abilities = read().getAsJsonArray("animaAbilities");
         assertEquals(7, abilities.size());
@@ -169,10 +168,7 @@ class CoreAnimaExtractorTest {
     }
 
     private CoreAnimaExtractor extractor(String sourceId) {
-        var extractor = new CoreAnimaExtractor();
-        extractor.setSourceId(sourceId);
-        extractor.setOverrideOutputPath(output);
-        return extractor;
+        return new CoreAnimaExtractor(sourceId, output);
     }
 
     private JsonObject read() throws IOException {

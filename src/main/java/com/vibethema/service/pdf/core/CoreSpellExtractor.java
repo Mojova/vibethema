@@ -2,7 +2,6 @@ package com.vibethema.service.pdf.core;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.vibethema.service.CharmDataService;
 import com.vibethema.service.DefinitionId;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,8 +27,13 @@ public class CoreSpellExtractor {
             Pattern.compile("(?i)^(?:[0-9]+\\s*sm\\b|ritual\\b)");
 
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-    private Path overrideOutputPath;
-    private String sourceId = "exalted-3e-core";
+    private final String sourceId;
+    private final Path output;
+
+    public CoreSpellExtractor(String sourceId, Path output) {
+        this.sourceId = sourceId;
+        this.output = output;
+    }
 
     private record SpellEntry(
             String id,
@@ -42,16 +46,8 @@ public class CoreSpellExtractor {
             String duration,
             String description) {}
 
-    public void setOverrideOutputPath(Path path) {
-        this.overrideOutputPath = path;
-    }
-
-    public void setSourceId(String sourceId) {
-        this.sourceId = sourceId;
-    }
-
-    public void extractAndSave(String text, String suffix) throws IOException {
-        saveSpells(parseSpells(text), suffix);
+    public void extractAndSave(String text) throws IOException {
+        saveSpells(parseSpells(text));
     }
 
     private Map<String, List<SpellEntry>> parseSpells(String text) throws IOException {
@@ -149,16 +145,12 @@ public class CoreSpellExtractor {
         return line.strip().substring(label.length()).strip();
     }
 
-    private void saveSpells(Map<String, List<SpellEntry>> spellsByCircle, String suffix)
-            throws IOException {
-        Path outDir =
-                overrideOutputPath != null
-                        ? overrideOutputPath.resolve("spells")
-                        : CharmDataService.getUserSpellsPath();
+    private void saveSpells(Map<String, List<SpellEntry>> spellsByCircle) throws IOException {
+        Path outDir = output.resolve("spells");
         Files.createDirectories(outDir);
         for (var entry : spellsByCircle.entrySet()) {
             String circle = entry.getKey();
-            Path path = outDir.resolve(circle.toLowerCase(Locale.ROOT) + suffix + ".json");
+            Path path = outDir.resolve(circle.toLowerCase(Locale.ROOT) + ".json");
             Map<String, Object> wrapper = new LinkedHashMap<>();
             wrapper.put("version", VERSION);
             wrapper.put("sourceId", sourceId);
