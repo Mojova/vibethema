@@ -195,10 +195,22 @@ public class PdfExportService {
         });
 
         // 2. Render
+        List<AnimaAbility> animaEffects =
+                new AnimaDataService()
+                        .loadAbilities(data.exaltTypeProperty().get(), data.casteProperty().get());
+        List<Merit> merits =
+                data.getMerits().stream()
+                        .filter(merit -> merit.getName() != null && !merit.getName().isBlank())
+                        .toList();
         ctx.drawMainTitle(data.nameProperty().get() + " - Charms & Spells");
+        ctx.drawAnimaEffects(animaEffects);
+        ctx.drawMerits(merits);
 
         if (!normalCharms.isEmpty()) {
-            ctx.drawSectionHeader("Charms", ctx.getCharmHeaderHeight(normalCharms.get(0)));
+            if (!animaEffects.isEmpty() || !merits.isEmpty()) {
+                ctx.addNewPage();
+            }
+            ctx.drawGroupedSectionHeader("Charms", ctx.getCharmHeaderHeight(normalCharms.get(0)));
             String currentAbility = "";
             for (Charm c : normalCharms) {
                 if (!c.getAbility().equals(currentAbility)) {
@@ -210,7 +222,7 @@ public class PdfExportService {
         }
 
         if (!martialArtsCharms.isEmpty()) {
-            ctx.drawSectionHeader(
+            ctx.drawGroupedSectionHeader(
                     "Martial Arts", ctx.getCharmHeaderHeight(martialArtsCharms.get(0)));
             String currentStyle = "";
             for (Charm c : martialArtsCharms) {
@@ -223,7 +235,7 @@ public class PdfExportService {
         }
 
         if (!spells.isEmpty()) {
-            ctx.drawSectionHeader("Spells", ctx.getSpellHeaderHeight(spells.get(0)));
+            ctx.drawGroupedSectionHeader("Spells", ctx.getSpellHeaderHeight(spells.get(0)));
             String currentCircle = "";
             for (Spell s : spells) {
                 if (!s.getCircle().equals(currentCircle)) {
@@ -236,7 +248,7 @@ public class PdfExportService {
         }
 
         if (!evocations.isEmpty()) {
-            ctx.drawSectionHeader("Evocations", ctx.getCharmHeaderHeight(evocations.get(0)));
+            ctx.drawGroupedSectionHeader("Evocations", ctx.getCharmHeaderHeight(evocations.get(0)));
             String currentArtifact = "";
             for (Charm c : evocations) {
                 String instanceId = ((Evocation) c).getArtifactId();
@@ -254,6 +266,9 @@ public class PdfExportService {
     }
 
     private static class ExportContext {
+        private static final float SUBSECTION_START_SPACE = 40;
+        private static final float BODY_FONT_SIZE = 8;
+
         private final PDDocument doc;
         private PDPage currentPage;
         private PDPageContentStream contentStream;
@@ -332,11 +347,21 @@ public class PdfExportService {
             columnTopY = currentY;
         }
 
-        public void drawSectionHeader(String title, float lookaheadHeight) throws IOException {
+        private float columnX() {
+            return margin + currentColumn * (columnWidth + columnSpacing);
+        }
+
+        public void drawGroupedSectionHeader(String title, float firstEntryHeight)
+                throws IOException {
+            drawSectionHeader(title, SUBSECTION_START_SPACE + firstEntryHeight);
+        }
+
+        private void drawSectionHeader(String title, float lookaheadHeight) throws IOException {
             ensureSpace(50 + lookaheadHeight);
+            float x = columnX();
             if (currentY < columnTopY) {
                 contentStream.setLineWidth(1.5f);
-                contentStream.moveTo(margin, currentY);
+                contentStream.moveTo(x, currentY);
                 contentStream.lineTo(pageWidth - margin, currentY);
                 contentStream.stroke();
             }
@@ -344,19 +369,19 @@ public class PdfExportService {
 
             contentStream.beginText();
             contentStream.setFont(fontBold, 14);
-            contentStream.newLineAtOffset(margin, currentY);
+            contentStream.newLineAtOffset(x, currentY);
             contentStream.showText(title.toUpperCase());
             contentStream.endText();
             currentY -= 20;
 
-            // Reset column state
-            currentColumn = 0;
-            columnTopY = currentY;
+            if (currentColumn == 0) {
+                columnTopY = currentY;
+            }
         }
 
         public void drawSubsectionHeader(String title, float lookaheadHeight) throws IOException {
-            ensureSpace(40 + lookaheadHeight);
-            float x = margin + (currentColumn * (columnWidth + columnSpacing));
+            ensureSpace(SUBSECTION_START_SPACE + lookaheadHeight);
+            float x = columnX();
 
             if (currentY < columnTopY) {
                 contentStream.setLineWidth(1.0f);
@@ -374,14 +399,48 @@ public class PdfExportService {
             currentY -= 15;
         }
 
+        public void drawAnimaEffects(List<AnimaAbility> abilities) throws IOException {
+            if (abilities.isEmpty()) return;
+
+            drawGroupedSectionHeader("Anima Effects", BODY_FONT_SIZE + 2);
+            for (AnimaAbility ability : abilities) {
+                drawSubsectionHeader(ability.name(), BODY_FONT_SIZE + 2);
+                drawWrappedText(ability.description(), fontRegular, BODY_FONT_SIZE);
+                for (AnimaLevel level : ability.levels()) {
+                    ensureSpace(11 + BODY_FONT_SIZE + 2);
+                    drawWrappedText(level.name(), fontBold, 9);
+                    drawWrappedText(level.description(), fontRegular, BODY_FONT_SIZE);
+                    currentY -= 4;
+                }
+                for (String effect : ability.effects()) {
+                    drawWrappedText("• " + effect, fontRegular, BODY_FONT_SIZE);
+                    currentY -= 4;
+                }
+            }
+        }
+
+        public void drawMerits(List<Merit> merits) throws IOException {
+            if (merits.isEmpty()) return;
+
+            float entryStartSpace = 12 + BODY_FONT_SIZE + 2;
+            drawSectionHeader("Merits", entryStartSpace);
+            for (Merit merit : merits) {
+                ensureSpace(entryStartSpace);
+                int rating = merit.getRating();
+                String dots = rating == 1 ? " dot" : " dots";
+                drawWrappedText(merit.getName() + " (" + rating + dots + ")", fontBold, 10);
+                drawWrappedText(merit.getDescription(), fontRegular, BODY_FONT_SIZE);
+                currentY -= 15;
+            }
+        }
+
         public void drawCharm(Charm c, int count) throws IOException {
             float headerHeight = getCharmHeaderHeight(c);
             ensureSpace(headerHeight);
-            float x = margin + (currentColumn * (columnWidth + columnSpacing));
 
             contentStream.beginText();
             contentStream.setFont(fontBold, 10);
-            contentStream.newLineAtOffset(x, currentY);
+            contentStream.newLineAtOffset(columnX(), currentY);
 
             String displayName = sanitizeText(c.getName());
             if (count > 1) {
@@ -391,27 +450,24 @@ public class PdfExportService {
             contentStream.endText();
             currentY -= 12;
 
-            drawField("Cost:", c.getCost(), x);
-            drawField("Mins:", getCharmMinsString(c), x);
-            drawField("Type:", c.getType(), x);
-            drawField("Keywords:", getCharmKeywordsString(c), x);
-            drawField("Duration:", c.getDuration(), x);
+            drawField("Cost:", c.getCost());
+            drawField("Mins:", getCharmMinsString(c));
+            drawField("Type:", c.getType());
+            drawField("Keywords:", getCharmKeywordsString(c));
+            drawField("Duration:", c.getDuration());
 
             currentY -= 5; // Spacer
-            if (c.getFullText() != null && !c.getFullText().isEmpty()) {
-                drawWrappedText(c.getFullText(), 8, x);
-            }
+            drawWrappedText(c.getFullText(), fontRegular, BODY_FONT_SIZE);
             currentY -= 15;
         }
 
         public void drawSpell(Spell s, int count, boolean controlSpell) throws IOException {
             float headerHeight = getSpellHeaderHeight(s);
             ensureSpace(headerHeight);
-            float x = margin + (currentColumn * (columnWidth + columnSpacing));
 
             contentStream.beginText();
             contentStream.setFont(fontBold, 10);
-            contentStream.newLineAtOffset(x, currentY);
+            contentStream.newLineAtOffset(columnX(), currentY);
 
             String displayName = sanitizeText(s.getName());
             if (controlSpell) displayName += " (Control Spell)";
@@ -422,27 +478,23 @@ public class PdfExportService {
             contentStream.endText();
             currentY -= 12;
 
-            drawField("Circle:", s.getCircle(), x);
-            drawField("Cost:", s.getCost(), x);
-            drawField("Keywords:", getSpellKeywordsString(s), x);
-            drawField("Duration:", s.getDuration(), x);
+            drawField("Circle:", s.getCircle());
+            drawField("Cost:", s.getCost());
+            drawField("Keywords:", getSpellKeywordsString(s));
+            drawField("Duration:", s.getDuration());
 
             currentY -= 5; // Spacer
-            if (s.getDescription() != null && !s.getDescription().isEmpty()) {
-                drawWrappedText(s.getDescription(), 8, x);
-            }
+            drawWrappedText(s.getDescription(), fontRegular, BODY_FONT_SIZE);
             currentY -= 15;
         }
 
-        private void drawField(String label, String value, float x) throws IOException {
+        private void drawField(String label, String value) throws IOException {
             if (!isFieldVisible(value)) return;
 
             ensureSpace(11);
-            float currentX = margin + (currentColumn * (columnWidth + columnSpacing));
-
             contentStream.beginText();
             contentStream.setFont(fontBold, 9);
-            contentStream.newLineAtOffset(currentX, currentY);
+            contentStream.newLineAtOffset(columnX(), currentY);
             contentStream.showText(sanitizeText(label));
 
             float labelWidth = fontBold.getStringWidth(sanitizeText(label)) / 1000 * 9;
@@ -497,7 +549,7 @@ public class PdfExportService {
                     : null);
         }
 
-        private void drawWrappedText(String text, float fontSize, float x) throws IOException {
+        private void drawWrappedText(String text, PDFont font, float fontSize) throws IOException {
             if (text == null || text.isEmpty()) return;
 
             // Split by newline to preserve paragraph markers
@@ -516,8 +568,8 @@ public class PdfExportService {
 
                 for (String word : words) {
                     if (word.isEmpty()) continue;
-                    float width = fontRegular.getStringWidth(line + " " + word) / 1000 * fontSize;
-                    if (width > columnWidth) {
+                    float width = font.getStringWidth(line + " " + word) / 1000 * fontSize;
+                    if (width > columnWidth && !line.isEmpty()) {
                         lines.add(line.toString().trim());
                         line = new StringBuilder(word).append(" ");
                     } else {
@@ -528,10 +580,9 @@ public class PdfExportService {
 
                 for (String l : lines) {
                     ensureSpace(fontSize + 2);
-                    float currentX = margin + (currentColumn * (columnWidth + columnSpacing));
                     contentStream.beginText();
-                    contentStream.setFont(fontRegular, fontSize);
-                    contentStream.newLineAtOffset(currentX, currentY);
+                    contentStream.setFont(font, fontSize);
+                    contentStream.newLineAtOffset(columnX(), currentY);
                     contentStream.showText(sanitizeText(l));
                     contentStream.endText();
                     currentY -= (fontSize + 2);

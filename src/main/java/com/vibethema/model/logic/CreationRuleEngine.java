@@ -125,7 +125,8 @@ public class CreationRuleEngine {
 
         // 3. Merits & Specialties
         status.meritDots = data.getMerits().stream().mapToInt(Merit::getRating).sum();
-        status.bonusPointsSpent += Math.max(0, status.meritDots - 10);
+        var profile = data.getCreationProfile();
+        status.bonusPointsSpent += Math.max(0, status.meritDots - profile.meritDots());
 
         status.specialtyCount =
                 (int)
@@ -186,12 +187,12 @@ public class CreationRuleEngine {
         }
 
         Collections.sort(charmCosts, Collections.reverseOrder());
-        int freeCharmsLeft = 15;
+        int freeCharmsLeft = profile.charms();
         for (int cost : charmCosts) {
             if (freeCharmsLeft > 0) freeCharmsLeft--;
             else status.bonusPointsSpent += cost;
         }
-        status.charmCount = (15 - freeCharmsLeft) + Math.max(0, charmCosts.size() - 15);
+        status.charmCount = charmCosts.size();
 
         // 6. Motes & Health
         int essence = data.essenceProperty().get();
@@ -200,7 +201,7 @@ public class CreationRuleEngine {
 
         status.healthLevels = data.getHealthLevels();
 
-        status.overBonusPoints = status.bonusPointsSpent > 15;
+        status.overBonusPoints = status.bonusPointsSpent > profile.bonusPoints();
         status.casteAbilities = data.casteAbilityCountProperty().get();
         status.favoredAbilities = data.favoredAbilityCountProperty().get();
 

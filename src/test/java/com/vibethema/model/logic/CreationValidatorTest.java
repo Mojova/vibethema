@@ -52,6 +52,30 @@ class CreationValidatorTest {
     }
 
     @Test
+    void experiencedSolarProfileUsesItsOwnBudgetAndSurvivesReopening() {
+        CharacterData data = CreationTestCharacters.ready();
+        data.creationProfileProperty().set(CreationProfile.EXPERIENCED_SOLAR);
+        assertEquals(2, data.essenceProperty().get());
+        assertEquals(12, CreationRuleEngine.calculateStatus(data).bonusPointsSpent);
+        assertTrue(has(data, "charm_pool"));
+        data.willpowerProperty().set(8);
+        for (int i = 0; i < 5; i++) {
+            data.addCharm(new PurchasedCharm("advanced-" + i, "Advanced Charm " + i, "Melee"));
+        }
+        assertTrue(
+                CreationValidator.validate(data).isReady(),
+                CreationValidator.validate(data).describe());
+
+        var reopened = new CharacterData();
+        reopened.importState(data.exportState(), null);
+        assertEquals(CreationProfile.EXPERIENCED_SOLAR, reopened.getCreationProfile());
+        assertTrue(CreationValidator.validate(reopened).isReady());
+        reopened.clear();
+        assertEquals(CreationProfile.STANDARD_SOLAR, reopened.getCreationProfile());
+        assertEquals(1, reopened.essenceProperty().get());
+    }
+
+    @Test
     void cannotCompensateForUnderfilledAttributeCategoryWithBonusDotsElsewhere() {
         CharacterData data = CreationTestCharacters.ready();
         data.getAttribute(Attribute.STRENGTH).set(5);

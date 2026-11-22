@@ -33,9 +33,19 @@ public class TraitModel {
     private final ObservableList<Merit> merits =
             FXCollections.observableArrayList(
                     m -> new javafx.beans.Observable[] {m.nameProperty(), m.ratingProperty()});
-    private final ObservableList<CraftAbility> crafts = FXCollections.observableArrayList();
+    private final ObservableList<CraftAbility> crafts =
+            FXCollections.observableArrayList(craft ->
+                    new javafx.beans.Observable[] {
+                        craft.expertiseProperty(), craft.ratingProperty()
+                    });
     private final ObservableList<MartialArtsStyle> martialArtsStyles =
-            FXCollections.observableArrayList();
+            FXCollections.observableArrayList(style ->
+                    new javafx.beans.Observable[] {
+                        style.styleNameProperty(),
+                        style.ratingProperty(),
+                        style.casteProperty(),
+                        style.favoredProperty()
+                    });
     private final ObservableList<String> validSupernalAbilities =
             FXCollections.observableArrayList();
 
@@ -143,20 +153,7 @@ public class TraitModel {
                         });
 
         martialArtsStyles.addListener(
-                (javafx.collections.ListChangeListener<? super MartialArtsStyle>)
-                        c -> {
-                            markDirty();
-                            while (c.next()) {
-                                if (c.wasAdded()) {
-                                    for (MartialArtsStyle mas : c.getAddedSubList()) {
-                                        mas.ratingProperty()
-                                                .addListener((obs, ov, nv) -> markDirty());
-                                        mas.styleNameProperty()
-                                                .addListener((obs, ov, nv) -> markDirty());
-                                    }
-                                }
-                            }
-                        });
+                (javafx.collections.ListChangeListener<? super MartialArtsStyle>) c -> markDirty());
 
         crafts.addListener(
                 (javafx.collections.ListChangeListener<? super CraftAbility>) c -> markDirty());

@@ -95,6 +95,7 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
         essSelector.descriptionProperty().set("Essence");
         essSelector.targetIdProperty().set("stats_essence");
         essSelector.setId("stats_essence");
+        // In experienced mode, the player and Storyteller can set Essence at any XP balance.
         essSelector
                 .disableProperty()
                 .bind(viewModel.modeProperty().isEqualTo(CharacterMode.CREATION));
@@ -126,8 +127,25 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
         wpBox.getChildren().addAll(wpLabel, wpSelector);
 
         topRow.getChildren().addAll(essBox, motesBox, wpBox);
-        section.getChildren().addAll(advTitle, topRow);
+        section.getChildren().addAll(advTitle, createProfileSelector(data), topRow);
         return section;
+    }
+
+    private HBox createProfileSelector(CharacterData data) {
+        Label label = new Label("Starting profile");
+        ComboBox<CreationProfile> selector =
+                new ComboBox<>(FXCollections.observableArrayList(CreationProfile.values()));
+        selector.setId("stats_creation_profile");
+        selector.setAccessibleText("Starting character profile");
+        label.setLabelFor(selector);
+        selector.setValue(data.getCreationProfile());
+        selector.setOnAction(event -> viewModel.chooseCreationProfile(selector.getValue()));
+        data.creationProfileProperty().addListener((obs, oldV, newV) -> selector.setValue(newV));
+        HBox row = new HBox(8, label, selector);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.visibleProperty().bind(viewModel.modeProperty().isEqualTo(CharacterMode.CREATION));
+        row.managedProperty().bind(row.visibleProperty());
+        return row;
     }
 
     private VBox createAttributesSection(CharacterData data) {

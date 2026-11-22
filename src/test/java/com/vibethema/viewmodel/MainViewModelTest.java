@@ -580,9 +580,9 @@ public class MainViewModelTest {
         assertNotNull(e1);
         assertSame(e1, viewModel.getEquipmentViewModel());
 
-        ExperienceViewModel exp1 = viewModel.getExperienceViewModel(() -> {});
+        ExperienceViewModel exp1 = viewModel.getExperienceViewModel();
         assertNotNull(exp1);
-        assertSame(exp1, viewModel.getExperienceViewModel(() -> {}));
+        assertSame(exp1, viewModel.getExperienceViewModel());
     }
 
     @Test

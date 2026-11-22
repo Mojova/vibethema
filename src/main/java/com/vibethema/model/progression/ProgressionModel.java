@@ -1,9 +1,15 @@
 package com.vibethema.model.progression;
 
-import com.vibethema.model.*;
+import com.vibethema.model.CharacterData;
+import com.vibethema.model.CharacterSaveState;
+import com.vibethema.model.logic.ExperienceRuleEngine;
+import com.vibethema.model.logic.ExperienceRuleEngine.ExperienceStatus;
+import com.vibethema.model.traits.MeritReference;
+import java.util.Map;
 import java.util.function.Consumer;
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleObjectProperty;
+import java.util.function.Function;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -14,33 +20,54 @@ public class ProgressionModel {
                         x.descriptionProperty(), x.amountProperty(), x.isSolarProperty()
                     });
 
-    private ObjectProperty<CharacterSaveState> creationSnapshot = new SimpleObjectProperty<>(null);
-    private final Consumer<Void> dirtyListener;
+    private final ObservableList<XpExpenditure> xpExpenditures =
+            FXCollections.observableArrayList();
+    private final ReadOnlyObjectWrapper<ExperienceStatus> experienceStatus =
+            new ReadOnlyObjectWrapper<>(new ExperienceStatus());
+    private CharacterSaveState creationSnapshot;
+    private Map<String, Integer> solarAllocations = Map.of();
+    private Function<String, MeritReference> meritLookup = id -> null;
 
     public ProgressionModel(Consumer<Void> dirtyListener) {
-        this.dirtyListener = dirtyListener;
-
-        xpAwards.addListener(
-                (javafx.collections.ListChangeListener<? super XpAward>) c -> markDirty());
+        javafx.beans.InvalidationListener changed = ignored -> dirtyListener.accept(null);
+        xpAwards.addListener(changed);
+        xpExpenditures.addListener(changed);
     }
 
-    private void markDirty() {
-        dirtyListener.accept(null);
+    public void setMeritLookup(Function<String, MeritReference> meritLookup) {
+        this.meritLookup = meritLookup;
     }
 
     public ObservableList<XpAward> getXpAwards() {
         return xpAwards;
     }
 
-    public ObjectProperty<CharacterSaveState> creationSnapshotProperty() {
-        return creationSnapshot;
+    public ObservableList<XpExpenditure> getXpExpenditures() {
+        return xpExpenditures;
     }
 
     public CharacterSaveState getCreationSnapshot() {
-        return creationSnapshot.get();
+        return creationSnapshot;
     }
 
     public void setCreationSnapshot(CharacterSaveState snapshot) {
-        creationSnapshot.set(snapshot);
+        creationSnapshot = snapshot;
+        solarAllocations = Map.of();
+    }
+
+    public void restoreSolarAllocations(Map<String, Integer> allocations) {
+        solarAllocations = allocations == null ? Map.of() : Map.copyOf(allocations);
+    }
+
+    public void refresh(CharacterData character) {
+        var status =
+                ExperienceRuleEngine.calculateStatus(
+                        character, creationSnapshot, meritLookup, solarAllocations);
+        solarAllocations = status.solarAllocations();
+        experienceStatus.set(status);
+    }
+
+    public ReadOnlyObjectProperty<ExperienceStatus> experienceStatusProperty() {
+        return experienceStatus.getReadOnlyProperty();
     }
 }

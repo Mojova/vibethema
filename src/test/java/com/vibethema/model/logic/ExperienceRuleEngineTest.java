@@ -2,11 +2,16 @@ package com.vibethema.model.logic;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.Gson;
 import com.vibethema.model.*;
 import com.vibethema.model.mystic.PurchasedCharm;
 import com.vibethema.model.mystic.Spell;
 import com.vibethema.model.progression.*;
 import com.vibethema.model.traits.*;
+import com.vibethema.viewmodel.experience.ExperienceViewModel;
+import com.vibethema.viewmodel.footer.FooterViewModel;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -199,5 +204,104 @@ public class ExperienceRuleEngineTest {
                         .map(ExperiencePurchase::getDescription)
                         .toList();
         assertEquals(java.util.List.of("Spell: Flame"), spellPurchases);
+    }
+
+    @Test
+    void chargesEachRepeatOfACharmAboveTheCreationCount() {
+        var oxBody = new PurchasedCharm("ox-body", "Ox-Body Technique", "Resistance");
+        data.addCharm(oxBody);
+        finalizeBaseline();
+        data.getXpAwards().add(new XpAward("Session", 20, true));
+
+        data.addCharm(oxBody);
+        data.addCharm(oxBody);
+        assertEquals(20, data.getExperienceStatus().regularXpSpent);
+        assertEquals(0, data.getExperienceStatus().solarXpSpent);
+        data.removeOneCharm(oxBody.id());
+        assertEquals(10, data.getExperienceStatus().regularXpSpent);
+    }
+
+    @Test
+    void chargesOnlyPublishedPurchasedMeritRatingsAndTracksSeparateInstances() {
+        var endurance = new MeritReference();
+        endurance.setCategory("Purchased");
+        endurance.setRatings(List.of(2, 4));
+        var artifact = new MeritReference();
+        artifact.setCategory("Story");
+        var innate = new MeritReference();
+        innate.setCategory("Innate");
+        var definitions = Map.of("endurance", endurance, "artifact", artifact, "innate", innate);
+        data.setExperienceMeritLookup(definitions::get);
+        var original = new Merit("original", "endurance", "Boundless Endurance", 2);
+        data.getMerits().add(original);
+        finalizeBaseline();
+
+        data.getMerits()
+                .addAll(
+                        new Merit("new", "endurance", "Boundless Endurance", 2),
+                        new Merit("relic", "artifact", "Artifact", 3),
+                        new Merit("gift", "innate", "Innate Merit", 2));
+        assertEquals(6, data.getExperienceStatus().regularXpSpent);
+        original.setName("Renamed Endurance");
+        original.setRating(4);
+        assertEquals(18, data.getExperienceStatus().regularXpSpent);
+        assertEquals(2, data.getExperienceStatus().log.size());
+    }
+
+    @Test
+    void replacesCreationSpecialtyAndRefreshesTheTabAndFooterFromTheSameStatus() {
+        data.getAbility(Ability.LORE).set(1);
+        data.getSpecialties().add(new Specialty("original", "History", "Lore"));
+        finalizeBaseline();
+        var experience = new ExperienceViewModel(data);
+        var footer = new FooterViewModel(data, () -> {});
+
+        data.getSpecialties().set(0, new Specialty("replacement", "Geography", "Lore"));
+        assertEquals(3, experience.getExperienceStatus().regularXpSpent);
+        assertEquals("Regular XP: 3/0", footer.regularXpTextProperty().get());
+        assertTrue(
+                experience
+                        .getExperienceStatus()
+                        .log
+                        .getFirst()
+                        .getDescription()
+                        .contains("Geography"));
+        data.getAttribute(Attribute.STRENGTH).set(2);
+        assertEquals(2, experience.getExperienceStatus().log.size());
+        assertEquals("Regular XP: 7/0", footer.regularXpTextProperty().get());
+    }
+
+    @Test
+    void keepsPoolAssignmentsThroughNewAwardsSaveAndRestore() {
+        finalizeBaseline();
+        var experience = new ExperienceViewModel(data);
+        experience.addAward("First session", 2, true);
+        data.getAttribute(Attribute.STRENGTH).set(2);
+        experience.addAward("Second session", 20, true);
+        assertEquals(2, data.getExperienceStatus().regularXpSpent);
+        assertEquals(2, data.getExperienceStatus().solarXpSpent);
+
+        data.getAttribute(Attribute.DEXTERITY).set(2);
+        assertTrue(experience.addExpenditure("Sorcerous working", 5, true));
+        assertFalse(experience.addExpenditure("Invalid", 0, false));
+        assertEquals(11, data.getExperienceStatus().solarXpSpent);
+
+        var gson = new Gson();
+        var saved = gson.fromJson(gson.toJson(data.exportState()), CharacterSaveState.class);
+        var reopened = new CharacterData();
+        reopened.importState(saved, null);
+        assertEquals(2, reopened.getExperienceStatus().regularXpSpent);
+        assertEquals(11, reopened.getExperienceStatus().solarXpSpent);
+        assertEquals("Sorcerous working", reopened.getXpExpenditures().getFirst().description());
+        var reopenedExperience = new ExperienceViewModel(reopened);
+        reopenedExperience.removeExpenditure(reopened.getXpExpenditures().getFirst());
+        assertEquals(6, reopened.getExperienceStatus().solarXpSpent);
+        reopened.restoreState(saved, null);
+        assertEquals(11, reopenedExperience.getExperienceStatus().solarXpSpent);
+    }
+
+    private void finalizeBaseline() {
+        data.setCreationSnapshot(data.exportState());
+        data.setMode(CharacterMode.EXPERIENCED);
     }
 }

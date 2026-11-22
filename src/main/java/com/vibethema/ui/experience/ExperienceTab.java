@@ -59,31 +59,6 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
                 .addListener((ListChangeListener<XpAwardRowViewModel>) c -> refreshAwardsList());
         refreshAwardsList();
 
-        // Add-award form
-        TextField descField = new TextField();
-        descField.setPromptText("Description (e.g. \"Session 5\")");
-        HBox.setHgrow(descField, Priority.ALWAYS);
-
-        Spinner<Integer> amountSpinner = new Spinner<>(1, 999, 5);
-        amountSpinner.setEditable(true);
-        amountSpinner.setPrefWidth(75);
-
-        CheckBox solarCheck = new CheckBox("Solar");
-        solarCheck.setStyle("-fx-text-fill: #d4af37;");
-
-        Button addBtn = new Button("+ Add");
-        addBtn.getStyleClass().addAll("action-btn", "add-btn");
-        addBtn.setOnAction(e -> {
-            viewModel.addAward(
-                    descField.getText(), amountSpinner.getValue(), solarCheck.isSelected());
-            descField.clear();
-            amountSpinner.getValueFactory().setValue(5);
-            solarCheck.setSelected(false);
-        });
-
-        HBox addRow = new HBox(8, descField, amountSpinner, solarCheck, addBtn);
-        addRow.setAlignment(Pos.CENTER_LEFT);
-
         // Totals summary
         regularSummaryLabel = new Label();
         regularSummaryLabel.setStyle("-fx-text-fill: white; -fx-font-size: 0.9em;");
@@ -92,15 +67,15 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
 
         updateSummaryLabels();
         viewModel
-                .getAwards()
-                .addListener((ListChangeListener<XpAwardRowViewModel>) c -> updateSummaryLabels());
+                .experienceStatusProperty()
+                .addListener((obs, oldV, newV) -> updateSummaryLabels());
 
         panel.getChildren()
                 .addAll(
                         title,
                         awardsListContainer,
                         new Separator(),
-                        addRow,
+                        createEntryForm(false),
                         new HBox(20, regularSummaryLabel, solarSummaryLabel));
         return panel;
     }
@@ -114,6 +89,7 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
         title.getStyleClass().add("section-title");
 
         spendLogContainer = new VBox(5);
+        spendLogContainer.setId("experience_spending");
         spendLogContainer.getStyleClass().add("merit-row-container");
 
         ScrollPane logScroll = new ScrollPane(spendLogContainer);
@@ -121,13 +97,55 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
         logScroll.getStyleClass().add("scroll-pane-custom");
         VBox.setVgrow(logScroll, Priority.ALWAYS);
 
-        viewModel
-                .getSpendLog()
-                .addListener((ListChangeListener<ExperiencePurchase>) c -> refreshSpendLog());
+        viewModel.experienceStatusProperty().addListener((obs, oldV, newV) -> refreshSpendLog());
         refreshSpendLog();
 
-        panel.getChildren().addAll(title, logScroll);
+        panel.getChildren().addAll(title, createEntryForm(true), logScroll);
         return panel;
+    }
+
+    private HBox createEntryForm(boolean expenditure) {
+        TextField description = new TextField();
+        description.setPromptText(expenditure ? "e.g. Sorcerous working" : "e.g. Session 5");
+        description.setAccessibleText(
+                expenditure ? "Expenditure description" : "Award description");
+        HBox.setHgrow(description, Priority.ALWAYS);
+
+        int initialAmount = expenditure ? 1 : 5;
+        Spinner<Integer> amount = new Spinner<>(1, 999, initialAmount);
+        amount.setEditable(true);
+        amount.setPrefWidth(75);
+        amount.setAccessibleText("XP amount");
+
+        CheckBox solar = new CheckBox("Solar XP");
+        Button add = new Button(expenditure ? "Record spending" : "Add award");
+        add.getStyleClass().addAll("action-btn", "add-btn");
+        add.disableProperty()
+                .bind(
+                        javafx.beans.binding.Bindings.createBooleanBinding(
+                                () -> description.getText().isBlank(), description.textProperty()));
+        add.setOnAction(event -> {
+            try {
+                amount.commitValue();
+            } catch (NumberFormatException invalidAmount) {
+                amount.getEditor().requestFocus();
+                return;
+            }
+            boolean recorded =
+                    expenditure
+                            ? viewModel.addExpenditure(
+                                    description.getText(), amount.getValue(), solar.isSelected())
+                            : viewModel.addAward(
+                                    description.getText(), amount.getValue(), solar.isSelected());
+            if (recorded) {
+                description.clear();
+                amount.getValueFactory().setValue(initialAmount);
+                solar.setSelected(false);
+            }
+        });
+        HBox row = new HBox(8, description, amount, solar, add);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     // ── Refresh helpers ───────────────────────────────────────────────────────
@@ -153,6 +171,7 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
 
             Button delBtn = new Button("🗑");
             delBtn.getStyleClass().add("remove-btn");
+            delBtn.setAccessibleText("Remove XP award " + vm.getDescription());
             delBtn.setOnAction(e -> viewModel.removeAward(vm.getAward()));
 
             row.getChildren().addAll(descLabel, amountLabel, delBtn);
@@ -170,36 +189,44 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
         if (spendLogContainer == null) return;
         spendLogContainer.getChildren().clear();
 
-        for (ExperiencePurchase purchase : viewModel.getSpendLog()) {
+        var status = viewModel.getExperienceStatus();
+        for (ExperiencePurchase purchase : status.log) {
             HBox row = new HBox();
             row.setAlignment(Pos.CENTER_LEFT);
             row.setPadding(new Insets(3, 8, 3, 8));
-
-            String poolTag = purchase.canUseSolarXp() ? " (Solar eligible)" : " (Regular only)";
 
             Label descLabel = new Label(purchase.getDescription());
             descLabel.setStyle("-fx-text-fill: #ccc;");
             HBox.setHgrow(descLabel, Priority.ALWAYS);
 
-            Label costLabel = new Label(purchase.getCost() + " XP" + poolTag);
-            String costStyle =
-                    purchase.canUseSolarXp()
-                            ? "-fx-text-fill: #d4af37; -fx-font-size: 0.85em;"
-                            : "-fx-text-fill: #aaa; -fx-font-size: 0.85em;";
-            costLabel.setStyle(costStyle);
-
+            String poolText =
+                    purchase.solarSpent() == 0
+                            ? purchase.regularSpent() + " regular XP"
+                            : purchase.regularSpent() == 0
+                                    ? purchase.solarSpent() + " Solar XP"
+                                    : purchase.solarSpent()
+                                            + " Solar + "
+                                            + purchase.regularSpent()
+                                            + " regular XP";
+            Label costLabel = new Label(poolText);
             row.getChildren().addAll(descLabel, costLabel);
+            if (purchase.manualExpense() != null) {
+                Button remove = new Button("🗑");
+                remove.getStyleClass().add("remove-btn");
+                remove.setAccessibleText("Remove XP expenditure " + purchase.getDescription());
+                remove.setOnAction(event -> viewModel.removeExpenditure(purchase.manualExpense()));
+                row.setSpacing(8);
+                row.getChildren().add(remove);
+            }
             spendLogContainer.getChildren().add(row);
         }
 
-        if (viewModel.getSpendLog().isEmpty()) {
-            Label empty = new Label("No expenditures above creation baseline.");
+        if (status.log.isEmpty()) {
+            Label empty = new Label("No XP expenditures recorded.");
             empty.setStyle("-fx-text-fill: #888; -fx-font-style: italic; -fx-padding: 8;");
             spendLogContainer.getChildren().add(empty);
         }
 
-        // Totals footer row
-        var status = viewModel.getExperienceStatus();
         Label totalReg =
                 new Label(
                         String.format(
@@ -225,7 +252,8 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
 
     private void updateSummaryLabels() {
         if (regularSummaryLabel == null) return;
-        regularSummaryLabel.setText("Regular: " + viewModel.getTotalRegularXp() + " XP awarded");
-        solarSummaryLabel.setText("Solar: " + viewModel.getTotalSolarXp() + " XP awarded");
+        var status = viewModel.getExperienceStatus();
+        regularSummaryLabel.setText("Regular: " + status.totalRegularXpAwarded + " XP awarded");
+        solarSummaryLabel.setText("Solar: " + status.totalSolarXpAwarded + " XP awarded");
     }
 }

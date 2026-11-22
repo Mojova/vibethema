@@ -158,6 +158,7 @@ class CharmFamilyCatalogTest {
         Path pdf = directory.resolve("charms.pdf");
         new PdfExportService().exportCharmsToPdf(character, pdf.toFile(), service);
         try (var document = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
+            assertEquals(1, document.getNumberOfPages());
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
             assertTrue(text.contains("Synthetic Solar"));
             assertTrue(text.contains("Synthetic Martial"));

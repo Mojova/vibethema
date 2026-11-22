@@ -1,111 +1,74 @@
 package com.vibethema.viewmodel.experience;
 
-import com.vibethema.model.*;
-import com.vibethema.model.logic.*;
-import com.vibethema.model.progression.*;
+import com.vibethema.model.CharacterData;
+import com.vibethema.model.logic.ExperienceRuleEngine.ExperienceStatus;
+import com.vibethema.model.progression.XpAward;
+import com.vibethema.model.progression.XpExpenditure;
+import com.vibethema.viewmodel.MainViewModel.CheckpointRequest;
+import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
-import java.util.stream.Collectors;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
-/**
- * ViewModel for the Experience tab. Owns the observable award list and the dynamically computed
- * spend log.
- */
 public class ExperienceViewModel implements ViewModel {
-
     private final CharacterData data;
-    private final Runnable refreshFooter;
-
     private final ObservableList<XpAwardRowViewModel> awards = FXCollections.observableArrayList();
-    private final ObservableList<ExperiencePurchase> spendLog = FXCollections.observableArrayList();
 
-    public ExperienceViewModel(CharacterData data, Runnable refreshFooter) {
+    public ExperienceViewModel(CharacterData data) {
         this.data = data;
-        this.refreshFooter = refreshFooter;
-
+        data.getXpAwards().addListener((javafx.beans.InvalidationListener) ignored -> syncAwards());
         syncAwards();
-        recalculate();
-
-        // Keep in sync when the underlying model list changes
-        data.getXpAwards()
-                .addListener(
-                        (ListChangeListener<XpAward>)
-                                c -> {
-                                    while (c.next()) {
-                                        if (c.wasAdded()) {
-                                            awards.addAll(
-                                                    c.getAddedSubList().stream()
-                                                            .map(XpAwardRowViewModel::new)
-                                                            .collect(Collectors.toList()));
-                                        }
-                                        if (c.wasRemoved()) {
-                                            awards.removeIf(
-                                                    vm -> c.getRemoved().contains(vm.getAward()));
-                                        }
-                                    }
-                                    recalculate();
-                                    if (refreshFooter != null) refreshFooter.run();
-                                });
     }
 
     private void syncAwards() {
-        awards.setAll(
-                data.getXpAwards().stream()
-                        .map(XpAwardRowViewModel::new)
-                        .collect(Collectors.toList()));
+        awards.setAll(data.getXpAwards().stream().map(XpAwardRowViewModel::new).toList());
     }
-
-    private void recalculate() {
-        ExperienceRuleEngine.ExperienceStatus status =
-                ExperienceRuleEngine.calculateStatus(data, data.getCreationSnapshot());
-        spendLog.setAll(status.log);
-        if (refreshFooter != null) refreshFooter.run();
-    }
-
-    // ── Accessors ────────────────────────────────────────────────────────────
 
     public ObservableList<XpAwardRowViewModel> getAwards() {
         return awards;
     }
 
-    public ObservableList<ExperiencePurchase> getSpendLog() {
-        return spendLog;
-    }
-
-    public CharacterData getCharacterData() {
-        return data;
-    }
-
-    // ── Actions ──────────────────────────────────────────────────────────────
-
-    public void addAward(String description, int amount, boolean isSolar) {
-        if (description == null || description.trim().isEmpty()) return;
-        data.getXpAwards().add(new XpAward(description.trim(), amount, isSolar));
+    public boolean addAward(String description, int amount, boolean solar) {
+        if (!validEntry(description, amount)) return false;
+        checkpoint("Add XP award", "experience_log");
+        data.getXpAwards().add(new XpAward(description.strip(), amount, solar));
+        return true;
     }
 
     public void removeAward(XpAward award) {
+        if (!data.getXpAwards().contains(award)) return;
+        checkpoint("Remove XP award", "experience_log");
         data.getXpAwards().remove(award);
     }
 
-    // ── Pool summaries ───────────────────────────────────────────────────────
-
-    public int getTotalRegularXp() {
-        return data.getXpAwards().stream()
-                .filter(a -> !a.isSolar())
-                .mapToInt(XpAward::getAmount)
-                .sum();
+    public boolean addExpenditure(String description, int amount, boolean solar) {
+        if (!validEntry(description, amount)) return false;
+        checkpoint("Record XP expenditure", "experience_spending");
+        data.getXpExpenditures().add(new XpExpenditure(description.strip(), amount, solar));
+        return true;
     }
 
-    public int getTotalSolarXp() {
-        return data.getXpAwards().stream()
-                .filter(XpAward::isSolar)
-                .mapToInt(XpAward::getAmount)
-                .sum();
+    public void removeExpenditure(XpExpenditure expense) {
+        if (!data.getXpExpenditures().contains(expense)) return;
+        checkpoint("Remove XP expenditure", "experience_spending");
+        data.getXpExpenditures().remove(expense);
     }
 
-    public ExperienceRuleEngine.ExperienceStatus getExperienceStatus() {
-        return ExperienceRuleEngine.calculateStatus(data, data.getCreationSnapshot());
+    public ReadOnlyObjectProperty<ExperienceStatus> experienceStatusProperty() {
+        return data.experienceStatusProperty();
+    }
+
+    public ExperienceStatus getExperienceStatus() {
+        return data.getExperienceStatus();
+    }
+
+    private static boolean validEntry(String description, int amount) {
+        return description != null && !description.isBlank() && amount > 0;
+    }
+
+    private static void checkpoint(String description, String target) {
+        Messenger.publish(
+                "RECORD_UNDO_CHECKPOINT", new CheckpointRequest("Experience", description, target));
     }
 }

@@ -148,6 +148,7 @@ public class MainViewModel implements ViewModel {
 
     public void init(CharacterData data) {
         this.data = data;
+        data.setExperienceMeritLookup(meritService::findMeritById);
         this.footerViewModel =
                 new FooterViewModel(data, this::handleFinalization, this::validateCreation);
         this.dirty.unbind();
@@ -671,9 +672,9 @@ public class MainViewModel implements ViewModel {
         return equipmentViewModel;
     }
 
-    public ExperienceViewModel getExperienceViewModel(Runnable refreshFooter) {
+    public ExperienceViewModel getExperienceViewModel() {
         if (experienceViewModel == null) {
-            experienceViewModel = new ExperienceViewModel(data, refreshFooter);
+            experienceViewModel = new ExperienceViewModel(data);
         }
         return experienceViewModel;
     }
@@ -807,6 +808,7 @@ public class MainViewModel implements ViewModel {
     public void refreshImportStatus() {
         charmDataService.invalidateIndex();
         meritService.invalidateCache();
+        data.refreshExperienceStatus();
         footerViewModel.update();
         coreDataImported.set(systemDataService.isCoreDataImported());
         if (animaEffectsViewModel != null) animaEffectsViewModel.refresh();

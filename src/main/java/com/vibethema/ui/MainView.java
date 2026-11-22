@@ -478,7 +478,7 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
     private Tab createExperienceTab() {
         ViewTuple<ExperienceTab, ExperienceViewModel> vt =
                 de.saxsys.mvvmfx.FluentViewLoader.javaView(ExperienceTab.class)
-                        .viewModel(viewModel.getExperienceViewModel(() -> {}))
+                        .viewModel(viewModel.getExperienceViewModel())
                         .load();
 
         ExperienceTab view = (ExperienceTab) vt.getView();

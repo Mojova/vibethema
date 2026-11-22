@@ -3,6 +3,7 @@ package com.vibethema.model;
 import com.google.gson.JsonObject;
 import com.vibethema.model.equipment.*;
 import com.vibethema.model.mystic.*;
+import com.vibethema.model.progression.XpExpenditure;
 import com.vibethema.model.social.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +15,7 @@ public class CharacterSaveState {
     public String caste;
     public String exaltType;
     public String mode;
+    public CreationProfile creationProfile = CreationProfile.STANDARD_SOLAR;
     public String supernalAbility;
     public int essence, willpower;
     public String limitTrigger;
@@ -43,6 +45,8 @@ public class CharacterSaveState {
 
     public CharacterSaveState creationSnapshot;
     public List<XpAwardData> xpAwards = new ArrayList<>();
+    public List<XpExpenditure> xpExpenditures = new ArrayList<>();
+    public Map<String, Integer> xpSolarAllocations = new java.util.LinkedHashMap<>();
 
     @Override
     public boolean equals(Object o) {
@@ -56,6 +60,7 @@ public class CharacterSaveState {
                 && Objects.equals(caste, that.caste)
                 && Objects.equals(exaltType, that.exaltType)
                 && Objects.equals(mode, that.mode)
+                && creationProfile == that.creationProfile
                 && Objects.equals(supernalAbility, that.supernalAbility)
                 && Objects.equals(limitTrigger, that.limitTrigger)
                 && Objects.equals(attributes, that.attributes)
@@ -78,7 +83,9 @@ public class CharacterSaveState {
                 && Objects.equals(spells, that.spells)
                 && Objects.equals(controlSpells, that.controlSpells)
                 && Objects.equals(creationSnapshot, that.creationSnapshot)
-                && Objects.equals(xpAwards, that.xpAwards);
+                && Objects.equals(xpAwards, that.xpAwards)
+                && Objects.equals(xpExpenditures, that.xpExpenditures)
+                && Objects.equals(xpSolarAllocations, that.xpSolarAllocations);
     }
 
     @Override
@@ -88,6 +95,7 @@ public class CharacterSaveState {
                 caste,
                 exaltType,
                 mode,
+                creationProfile,
                 supernalAbility,
                 essence,
                 willpower,
@@ -113,7 +121,9 @@ public class CharacterSaveState {
                 spells,
                 controlSpells,
                 creationSnapshot,
-                xpAwards);
+                xpAwards,
+                xpExpenditures,
+                xpSolarAllocations);
     }
 
     public record ArtifactEvocationState(List<JsonObject> tree, List<PurchasedCharm> unlocked) {}

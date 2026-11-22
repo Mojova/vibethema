@@ -203,17 +203,17 @@ public final class CreationValidator {
             }
         }
         requirePool(issues, "specialty_pool", "valid Specialties", status.specialtiesSpent, 4);
-        requirePool(issues, "charm_pool", "Charms or spells", status.charmsSpent, 15);
-        if (status.bonusPointsSpent != 15) {
+        var profile = data.getCreationProfile();
+        requirePool(issues, "charm_pool", "Charms or spells", status.charmsSpent, profile.charms());
+        int bonusPointsRemaining = profile.bonusPoints() - status.bonusPointsSpent;
+        if (bonusPointsRemaining != 0) {
             issues.add(
                     new Issue(
                             "bonus_points",
-                            status.bonusPointsSpent < 15
-                                    ? "Spend "
-                                            + (15 - status.bonusPointsSpent)
-                                            + " remaining bonus points."
+                            bonusPointsRemaining > 0
+                                    ? "Spend " + bonusPointsRemaining + " remaining bonus points."
                                     : "Remove "
-                                            + (status.bonusPointsSpent - 15)
+                                            + (-bonusPointsRemaining)
                                             + " bonus points of purchases."));
         }
         Caste caste = data.casteProperty().get();
@@ -301,8 +301,9 @@ public final class CreationValidator {
             issues.add(
                     new Issue("supernal", "Select a Supernal from your chosen Caste Abilities."));
         }
-        if (data.essenceProperty().get() != 1)
-            issues.add(new Issue("essence", "Starting Essence must be 1."));
+        int startingEssence = data.getCreationProfile().startingEssence();
+        if (data.essenceProperty().get() != startingEssence)
+            issues.add(new Issue("essence", "Starting Essence must be " + startingEssence + "."));
         checkRating(
                 issues,
                 "Willpower",

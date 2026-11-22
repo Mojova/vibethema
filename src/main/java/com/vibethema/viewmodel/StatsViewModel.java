@@ -262,4 +262,16 @@ public class StatsViewModel implements ViewModel {
     public ObjectProperty<CharacterMode> modeProperty() {
         return data.modeProperty();
     }
+
+    public void chooseCreationProfile(CreationProfile profile) {
+        if (profile == null
+                || data.isExperienced()
+                || data.isImporting()
+                || profile == data.getCreationProfile()) return;
+        Messenger.publish(
+                "RECORD_UNDO_CHECKPOINT",
+                new MainViewModel.CheckpointRequest(
+                        "Stats", "Change starting character profile", "stats_creation_profile"));
+        data.creationProfileProperty().set(profile);
+    }
 }

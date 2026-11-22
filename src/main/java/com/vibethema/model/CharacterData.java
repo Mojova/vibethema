@@ -7,6 +7,7 @@ import com.vibethema.model.equipment.EquipmentModel;
 import com.vibethema.model.equipment.Hearthstone;
 import com.vibethema.model.equipment.OtherEquipment;
 import com.vibethema.model.equipment.Weapon;
+import com.vibethema.model.logic.ExperienceRuleEngine.ExperienceStatus;
 import com.vibethema.model.logic.SorceryRules;
 import com.vibethema.model.mystic.Charm;
 import com.vibethema.model.mystic.Evocation;
@@ -16,6 +17,7 @@ import com.vibethema.model.mystic.ShapingRitual;
 import com.vibethema.model.mystic.Spell;
 import com.vibethema.model.progression.ProgressionModel;
 import com.vibethema.model.progression.XpAward;
+import com.vibethema.model.progression.XpExpenditure;
 import com.vibethema.model.social.Intimacy;
 import com.vibethema.model.social.SocialModel;
 import com.vibethema.model.traits.Ability;
@@ -24,6 +26,7 @@ import com.vibethema.model.traits.AttributePriority;
 import com.vibethema.model.traits.CraftAbility;
 import com.vibethema.model.traits.MartialArtsStyle;
 import com.vibethema.model.traits.Merit;
+import com.vibethema.model.traits.MeritReference;
 import com.vibethema.model.traits.Specialty;
 import com.vibethema.model.traits.TraitModel;
 import java.util.ArrayList;
@@ -41,6 +44,7 @@ import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -55,6 +59,8 @@ public class CharacterData {
     private final ObjectProperty<ExaltType> exaltType = new SimpleObjectProperty<>(ExaltType.SOLAR);
     private final ObjectProperty<CharacterMode> mode =
             new SimpleObjectProperty<>(CharacterMode.CREATION);
+    private final ObjectProperty<CreationProfile> creationProfile =
+            new SimpleObjectProperty<>(CreationProfile.STANDARD_SOLAR);
     private final StringProperty supernalAbility = new SimpleStringProperty("");
     private final IntegerProperty essence = new SimpleIntegerProperty(1);
     private final IntegerProperty willpower = new SimpleIntegerProperty(5);
@@ -75,21 +81,28 @@ public class CharacterData {
     private boolean isUndoRedoInProgress = false;
 
     public CharacterData() {
-        this.traitModel = new TraitModel(v -> markDirty(), () -> updateAllStats());
+        this.traitModel = new TraitModel(v -> markExperienceDirty(), () -> updateAllStats());
         this.equipmentModel = new EquipmentModel(v -> markDirty(), () -> updateAttackPools());
-        this.mysticModel = new MysticModel(v -> markDirty(), () -> updateDerivedStats());
+        this.mysticModel = new MysticModel(v -> markExperienceDirty(), () -> updateDerivedStats());
         this.socialModel = new SocialModel(v -> markDirty());
-        this.progressionModel = new ProgressionModel(v -> markDirty());
+        this.progressionModel = new ProgressionModel(v -> markExperienceDirty());
         this.combatStatsModel = new CombatStatsModel(traitModel, equipmentModel, mysticModel);
 
         name.addListener((obs, oldV, newV) -> markDirty());
+        mode.addListener((obs, oldV, newV) -> markExperienceDirty());
+        creationProfile.addListener((obs, oldV, newV) -> {
+            if (!isImporting && !isExperienced()) {
+                essence.set(newV.startingEssence());
+                markDirty();
+            }
+        });
         caste.addListener((obs, oldV, newV) -> markDirty());
         supernalAbility.addListener((obs, oldV, newV) -> markDirty());
         essence.addListener((obs, oldV, newV) -> {
             updateDerivedStats();
             markDirty();
         });
-        willpower.addListener((obs, oldV, newV) -> markDirty());
+        willpower.addListener((obs, oldV, newV) -> markExperienceDirty());
         limitTrigger.addListener((obs, oldV, newV) -> markDirty());
         limit.addListener((obs, oldV, newV) -> markDirty());
 
@@ -135,6 +148,11 @@ public class CharacterData {
 
     private void markDirty() {
         if (!isImporting) dirty.set(true);
+    }
+
+    private void markExperienceDirty() {
+        markDirty();
+        if (!isImporting && progressionModel != null) refreshExperienceStatus();
     }
 
     // Delegated Methods - TraitModel
@@ -352,12 +370,34 @@ public class CharacterData {
         return progressionModel.getXpAwards();
     }
 
+    public ObservableList<XpExpenditure> getXpExpenditures() {
+        return progressionModel.getXpExpenditures();
+    }
+
+    public ReadOnlyObjectProperty<ExperienceStatus> experienceStatusProperty() {
+        return progressionModel.experienceStatusProperty();
+    }
+
+    public ExperienceStatus getExperienceStatus() {
+        return experienceStatusProperty().get();
+    }
+
+    public void setExperienceMeritLookup(Function<String, MeritReference> lookup) {
+        progressionModel.setMeritLookup(lookup);
+        refreshExperienceStatus();
+    }
+
+    public void refreshExperienceStatus() {
+        progressionModel.refresh(this);
+    }
+
     public CharacterSaveState getCreationSnapshot() {
         return progressionModel.getCreationSnapshot();
     }
 
     public void setCreationSnapshot(CharacterSaveState snapshot) {
         progressionModel.setCreationSnapshot(snapshot);
+        if (!isImporting) refreshExperienceStatus();
     }
 
     // Delegated Methods - CombatStatsModel
@@ -517,6 +557,14 @@ public class CharacterData {
         return mode.get() == CharacterMode.EXPERIENCED;
     }
 
+    public ObjectProperty<CreationProfile> creationProfileProperty() {
+        return creationProfile;
+    }
+
+    public CreationProfile getCreationProfile() {
+        return creationProfile.get();
+    }
+
     public boolean isDirty() {
         return dirty.get();
     }
@@ -544,6 +592,7 @@ public class CharacterData {
             caste.set(Caste.NONE);
             exaltType.set(ExaltType.SOLAR);
             mode.set(CharacterMode.CREATION);
+            creationProfile.set(CreationProfile.STANDARD_SOLAR);
             supernalAbility.set("");
             essence.set(1);
             willpower.set(5);
@@ -570,6 +619,7 @@ public class CharacterData {
             getShapingRituals().clear();
             getSpells().clear();
             getXpAwards().clear();
+            getXpExpenditures().clear();
             setCreationSnapshot(null);
 
             updateCombatStats();
@@ -577,6 +627,7 @@ public class CharacterData {
             updateAttackPools();
         } finally {
             isImporting = false;
+            refreshExperienceStatus();
             if (!isUndoRedoInProgress) dirty.set(false);
         }
     }
@@ -725,6 +776,7 @@ public class CharacterData {
         CharacterSaveState state = new CharacterSaveState();
         state.name = this.name.get();
         state.mode = this.mode.get().name();
+        state.creationProfile = getCreationProfile();
         state.caste = caste.get().name();
         state.exaltType = exaltType.get().name();
         Ability supernalEnum = Ability.fromString(supernalAbility.get());
@@ -925,6 +977,8 @@ public class CharacterData {
                                         x.isSolar())));
 
         state.creationSnapshot = getCreationSnapshot();
+        state.xpExpenditures = new ArrayList<>(getXpExpenditures());
+        state.xpSolarAllocations = new LinkedHashMap<>(getExperienceStatus().solarAllocations());
         return state;
     }
 
@@ -938,6 +992,10 @@ public class CharacterData {
         try {
             this.name.set(state.name != null ? state.name : "");
             if (state.mode != null) mode.set(CharacterMode.valueOf(state.mode.toUpperCase()));
+            creationProfile.set(
+                    state.creationProfile == null
+                            ? CreationProfile.STANDARD_SOLAR
+                            : state.creationProfile);
             caste.set(state.caste != null ? Caste.valueOf(state.caste) : Caste.NONE);
             exaltType.set(
                     state.exaltType != null ? ExaltType.valueOf(state.exaltType) : ExaltType.SOLAR);
@@ -1161,6 +1219,9 @@ public class CharacterData {
                                 .add(new XpAward(xd.id, xd.description, xd.amount, xd.isSolar)));
 
             setCreationSnapshot(state.creationSnapshot);
+            getXpExpenditures().clear();
+            if (state.xpExpenditures != null) getXpExpenditures().setAll(state.xpExpenditures);
+            progressionModel.restoreSolarAllocations(state.xpSolarAllocations);
             traitModel.updateValidSupernalAbilities();
             dirty.set(false);
         } finally {
@@ -1171,6 +1232,7 @@ public class CharacterData {
             updateCombatStats();
             updateDerivedStats();
             updateAttackPools();
+            refreshExperienceStatus();
         }
     }
 

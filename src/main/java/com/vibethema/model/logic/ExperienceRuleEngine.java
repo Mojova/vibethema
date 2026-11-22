@@ -1,22 +1,31 @@
 package com.vibethema.model.logic;
 
-import com.vibethema.model.*;
-import com.vibethema.model.mystic.*;
-import com.vibethema.model.progression.*;
+import com.vibethema.model.CharacterData;
+import com.vibethema.model.CharacterSaveState;
+import com.vibethema.model.SystemData;
+import com.vibethema.model.mystic.PurchasedCharm;
+import com.vibethema.model.mystic.Spell;
+import com.vibethema.model.progression.XpAward;
+import com.vibethema.model.progression.XpExpenditure;
 import com.vibethema.model.traits.*;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
 
 public class ExperienceRuleEngine {
 
     public static class ExperienceStatus {
         public int totalRegularXpAwarded;
         public int totalSolarXpAwarded;
-
         public int regularXpSpent;
         public int solarXpSpent;
-
         public List<ExperiencePurchase> log = new ArrayList<>();
+        private final Map<String, Integer> allocations = new LinkedHashMap<>();
 
         public int getRegularXpRemaining() {
             return totalRegularXpAwarded - regularXpSpent;
@@ -25,283 +34,345 @@ public class ExperienceRuleEngine {
         public int getSolarXpRemaining() {
             return totalSolarXpAwarded - solarXpSpent;
         }
+
+        public Map<String, Integer> solarAllocations() {
+            return Map.copyOf(allocations);
+        }
+
+        private void add(ExperiencePurchase purchase) {
+            log.add(purchase);
+            regularXpSpent += purchase.regularSpent();
+            solarXpSpent += purchase.solarSpent();
+        }
     }
+
+    private record Charge(String key, String description, int cost, boolean solarEligible) {}
 
     public static ExperienceStatus calculateStatus(
             CharacterData current, CharacterSaveState snapshot) {
+        if (snapshot != null
+                && snapshot == current.getCreationSnapshot()
+                && current.isExperienced()) {
+            return current.getExperienceStatus();
+        }
+        return calculateStatus(current, snapshot, id -> null, Map.of());
+    }
+
+    public static ExperienceStatus calculateStatus(
+            CharacterData current,
+            CharacterSaveState snapshot,
+            Function<String, MeritReference> meritLookup,
+            Map<String, Integer> previousAllocations) {
         ExperienceStatus status = new ExperienceStatus();
-
-        // Tally awarded XP
-        if (current.getXpAwards() != null) {
-            for (XpAward award : current.getXpAwards()) {
-                if (award.isSolar()) {
-                    status.totalSolarXpAwarded += award.getAmount();
-                } else {
-                    status.totalRegularXpAwarded += award.getAmount();
-                }
-            }
+        for (XpAward award : current.getXpAwards()) {
+            if (award.isSolar()) status.totalSolarXpAwarded += award.getAmount();
+            else status.totalRegularXpAwarded += award.getAmount();
         }
 
-        if (snapshot == null) {
-            return status; // Cannot calculate spend without a baseline
+        List<Charge> charges = new ArrayList<>();
+        if (snapshot != null) {
+            addTraitCharges(current, snapshot, charges);
+            addMeritCharges(current, snapshot, meritLookup, charges);
+            addSpecialtyCharges(current, snapshot, charges);
+            addCharmCharges(current, snapshot, charges);
+            addSpellCharges(current, snapshot, charges);
         }
 
-        // Tally Trait Costs
-        List<ExperiencePurchase> purchases = new ArrayList<>();
-
-        // 1. Attributes
-        for (Attribute attr : SystemData.ATTRIBUTES) {
-            int currentVal = current.getAttribute(attr).get();
-            int snapVal =
-                    snapshot.attributes != null
-                            ? snapshot.attributes.getOrDefault(attr.name(), 1)
-                            : 1;
-
-            for (int i = snapVal; i < currentVal; i++) {
-                int cost = i * 4;
-                purchases.add(
-                        new ExperiencePurchase(
-                                attr.getDisplayName() + " " + i + "->" + (i + 1), cost, true));
-            }
-        }
-
-        // 2. Abilities
-        for (Ability abil : SystemData.ABILITIES) {
-            int currentVal = current.getAbility(abil).get();
-            int snapVal =
-                    snapshot.abilities != null
-                            ? snapshot.abilities.getOrDefault(abil.name(), 0)
-                            : 0;
-            boolean isFavored =
-                    current.getCasteAbility(abil).get() || current.getFavoredAbility(abil).get();
-
-            for (int i = snapVal; i < currentVal; i++) {
-                int cost;
-                if (i == 0) {
-                    cost = 3; // New Ability cost
-                } else {
-                    cost = isFavored ? (i * 2) - 1 : (i * 2);
-                }
-                purchases.add(
-                        new ExperiencePurchase(
-                                abil.getDisplayName() + " " + i + "->" + (i + 1), cost, true));
-            }
-        }
-
-        // 3. Crafts
-        for (CraftAbility craft : current.getCrafts()) {
-            boolean isFavored = craft.isCaste() || craft.isFavored();
-            int currentVal = craft.getRating();
-            int snapVal = 0;
-            if (snapshot.crafts != null) {
-                for (CharacterSaveState.CraftData cd : snapshot.crafts) {
-                    if (cd.expertise.equals(craft.getExpertise())) {
-                        snapVal = cd.rating;
-                        break;
-                    }
-                }
-            }
-
-            for (int i = snapVal; i < currentVal; i++) {
-                int cost;
-                if (i == 0) {
-                    cost = 3;
-                } else {
-                    cost = isFavored ? (i * 2) - 1 : (i * 2);
-                }
-                purchases.add(
-                        new ExperiencePurchase(
-                                "Craft (" + craft.getExpertise() + ") " + i + "->" + (i + 1),
-                                cost,
-                                true));
-            }
-        }
-
-        // 4. Martial Arts
-        for (MartialArtsStyle mas : current.getMartialArtsStyles()) {
-            boolean isFavored = mas.isCaste() || mas.isFavored();
-            int currentVal = mas.getRating();
-            int snapVal = 0;
-            if (snapshot.martialArts != null) {
-                for (CharacterSaveState.MartialArtsData md : snapshot.martialArts) {
-                    if (md.styleName.equals(mas.getStyleName())) {
-                        snapVal = md.rating;
-                        break;
-                    }
-                }
-            }
-
-            for (int i = snapVal; i < currentVal; i++) {
-                int cost;
-                if (i == 0) {
-                    cost = 3;
-                } else {
-                    cost = isFavored ? (i * 2) - 1 : (i * 2);
-                }
-                purchases.add(
-                        new ExperiencePurchase(
-                                "Martial Arts (" + mas.getStyleName() + ") " + i + "->" + (i + 1),
-                                cost,
-                                true));
-            }
-        }
-
-        // 5. Willpower
-        int currentWp = current.willpowerProperty().get();
-        int snapWp = snapshot.willpower > 0 ? snapshot.willpower : 5;
-        for (int i = snapWp; i < currentWp; i++) {
-            purchases.add(new ExperiencePurchase("Willpower " + i + "->" + (i + 1), 8, true));
-        }
-
-        // 6. Merits
-        for (Merit currentMerit : current.getMerits()) {
-            if (currentMerit.getName() == null || currentMerit.getName().trim().isEmpty()) continue;
-
-            int currentRating = currentMerit.getRating();
-            int snapRating = 0;
-            if (snapshot.merits != null) {
-                for (CharacterSaveState.MeritData md : snapshot.merits) {
-                    if (md.name.equals(currentMerit.getName())) {
-                        snapRating = md.rating;
-                        break;
-                    }
-                }
-            }
-
-            if (currentRating > snapRating) {
-                for (int i = snapRating; i < currentRating; i++) {
-                    int cost = (i + 1) * 3;
-                    purchases.add(
-                            new ExperiencePurchase(
-                                    "Merit: " + currentMerit.getName() + " " + i + "->" + (i + 1),
-                                    cost,
-                                    true));
-                }
-            }
-        }
-
-        // 7. Specialties
-        int currentSpCount =
-                (int)
-                        current.getSpecialties().stream()
-                                .filter(s -> s.getName() != null && !s.getName().trim().isEmpty())
-                                .count();
-        int snapSpCount = snapshot.specialties != null ? snapshot.specialties.size() : 0;
-        int newSpCount = Math.max(0, currentSpCount - snapSpCount);
-        for (int i = 0; i < newSpCount; i++) {
-            purchases.add(new ExperiencePurchase("New Specialty", 3, true));
-        }
-
-        // 8. Charms and Evocations
-        List<String> snapCharmIds =
-                snapshot.allUnlockedCharms().stream().map(PurchasedCharm::id).toList();
-
-        for (PurchasedCharm pc : current.getUnlockedCharms()) {
-            if (!snapCharmIds.contains(pc.id())) {
-                String ability = pc.ability();
-                Ability enumAbil = Ability.fromString(ability);
-
-                boolean isFavored = false;
-                boolean isSolarCharm = false;
-
-                if (enumAbil != null) {
-                    isFavored =
-                            current.getCasteAbility(enumAbil).get()
-                                    || current.getFavoredAbility(enumAbil).get();
-                    isSolarCharm = true;
-                } else {
-                    // Check if it's a Craft ability
-                    for (CraftAbility ca : current.getCrafts()) {
-                        if (ca.getExpertise().equals(ability)) {
-                            isFavored = ca.isCaste() || ca.isFavored();
-                            isSolarCharm = true;
-                            break;
-                        }
-                    }
-                    if (!isSolarCharm) {
-                        // Check if it's an MA style
-                        for (MartialArtsStyle mas : current.getMartialArtsStyles()) {
-                            if (mas.getStyleName().equals(ability)) {
-                                isFavored = mas.isCaste() || mas.isFavored();
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                int cost = isFavored ? 8 : 10;
-                boolean canUseSolarXp = !isSolarCharm; // Evocations and MA charms can use Solar XP
-
-                String desc =
-                        isSolarCharm ? "Solar Charm: " + pc.name() : pc.name() + " (Evocation/MA)";
-                purchases.add(new ExperiencePurchase(desc, cost, canUseSolarXp));
-            }
-        }
-
-        // 9. Spells
-        List<String> snapSpellIds = new ArrayList<>();
-        if (snapshot.spells != null) {
-            for (CharacterSaveState.SpellData sd : snapshot.spells) {
-                snapSpellIds.add(sd.id);
-            }
-        }
-
-        boolean isOccultFavored =
-                current.getCasteAbility(Ability.OCCULT).get()
-                        || current.getFavoredAbility(Ability.OCCULT).get();
-        int spellCost = isOccultFavored ? 8 : 10;
-
-        for (Spell spell : current.getSpells()) {
-            if (!snapSpellIds.contains(spell.getId())) {
-                var circle = Spell.Circle.fromString(spell.getCircle());
-                if (SorceryRules.isFreeControlSpell(current, spell)
-                        && !hadControlSpellAtCreation(snapshot, circle)) {
-                    continue;
-                }
-
-                purchases.add(new ExperiencePurchase("Spell: " + spell.getName(), spellCost, true));
-            }
-        }
-
-        // Calculate final spend pools
-        int tempSolarPool = status.totalSolarXpAwarded;
-
-        for (ExperiencePurchase purchase : purchases) {
-            status.log.add(purchase);
-
-            if (!purchase.canUseSolarXp()) {
-                // Must use Regular XP
-                status.regularXpSpent += purchase.getCost();
-            } else {
-                // Can use Solar XP. Prefer Solar XP if available.
-                int cost = purchase.getCost();
-                if (tempSolarPool >= cost) {
-                    tempSolarPool -= cost;
-                    status.solarXpSpent += cost;
-                } else if (tempSolarPool > 0) {
-                    // Exhaust remaining solar XP and use Regular for the rest
-                    int remainder = cost - tempSolarPool;
-                    status.solarXpSpent += tempSolarPool;
-                    tempSolarPool = 0;
-                    status.regularXpSpent += remainder;
-                } else {
-                    // No solar XP left, use regular
-                    status.regularXpSpent += cost;
-                }
-            }
-        }
-
+        allocateXp(current.getXpExpenditures(), charges, previousAllocations, status);
         return status;
+    }
+
+    private static void addTraitCharges(
+            CharacterData current, CharacterSaveState snapshot, List<Charge> charges) {
+        for (Attribute attribute : SystemData.ATTRIBUTES) {
+            addRatingCharges(
+                    charges,
+                    "attribute:" + attribute.name(),
+                    attribute.getDisplayName(),
+                    rating(snapshot.attributes, attribute.name(), 1),
+                    current.getAttribute(attribute).get(),
+                    old -> old * 4);
+        }
+        for (Ability ability : SystemData.ABILITIES) {
+            addRatingCharges(
+                    charges,
+                    "ability:" + ability.name(),
+                    ability.getDisplayName(),
+                    rating(snapshot.abilities, ability.name(), 0),
+                    current.getAbility(ability).get(),
+                    abilityCost(discounted(current, ability)));
+        }
+        for (CraftAbility craft : current.getCrafts()) {
+            String id = craft.getId().toString();
+            int base =
+                    orEmpty(snapshot.crafts).stream()
+                            .filter(saved ->
+                                    sameItem(saved.id, saved.expertise, id, craft.getExpertise()))
+                            .mapToInt(saved -> saved.rating)
+                            .findFirst()
+                            .orElse(0);
+            addRatingCharges(
+                    charges,
+                    "craft:" + id,
+                    "Craft (" + craft.getExpertise() + ")",
+                    base,
+                    craft.getRating(),
+                    abilityCost(discounted(current, Ability.CRAFT)));
+        }
+        for (MartialArtsStyle style : current.getMartialArtsStyles()) {
+            int base =
+                    orEmpty(snapshot.martialArts).stream()
+                            .filter(saved ->
+                                    sameItem(
+                                            saved.id,
+                                            saved.styleName,
+                                            style.getId(),
+                                            style.getStyleName()))
+                            .mapToInt(saved -> saved.rating)
+                            .findFirst()
+                            .orElse(0);
+            addRatingCharges(
+                    charges,
+                    "martial-arts:" + style.getId(),
+                    "Martial Arts (" + style.getStyleName() + ")",
+                    base,
+                    style.getRating(),
+                    abilityCost(style.isCaste() || style.isFavored()));
+        }
+        addRatingCharges(
+                charges,
+                "willpower",
+                "Willpower",
+                snapshot.willpower > 0 ? snapshot.willpower : 5,
+                current.willpowerProperty().get(),
+                old -> 8);
+    }
+
+    private static void addRatingCharges(
+            List<Charge> charges,
+            String key,
+            String name,
+            int base,
+            int rating,
+            IntUnaryOperator costAtPreviousRating) {
+        for (int old = base; old < rating; old++) {
+            charges.add(
+                    new Charge(
+                            key + ":" + (old + 1),
+                            name + " " + old + "→" + (old + 1),
+                            costAtPreviousRating.applyAsInt(old),
+                            true));
+        }
+    }
+
+    private static void addMeritCharges(
+            CharacterData current,
+            CharacterSaveState snapshot,
+            Function<String, MeritReference> meritLookup,
+            List<Charge> charges) {
+        for (Merit merit : current.getMerits()) {
+            if (blank(merit.getName())) continue;
+            MeritReference definition =
+                    merit.getDefinitionId() == null
+                            ? null
+                            : meritLookup.apply(merit.getDefinitionId());
+            if (definition != null
+                    && ("Story".equalsIgnoreCase(definition.getCategory())
+                            || "Innate".equalsIgnoreCase(definition.getCategory()))) continue;
+
+            int base =
+                    orEmpty(snapshot.merits).stream()
+                            .filter(saved ->
+                                    sameItem(saved.id, saved.name, merit.getId(), merit.getName()))
+                            .mapToInt(saved -> saved.rating)
+                            .findFirst()
+                            .orElse(0);
+            List<Integer> allowedRatings = definition == null ? null : definition.getRatings();
+            int previous = base;
+            for (int rating = base + 1; rating <= merit.getRating(); rating++) {
+                if (allowedRatings != null
+                        && !allowedRatings.isEmpty()
+                        && !allowedRatings.contains(rating)) continue;
+                charges.add(
+                        new Charge(
+                                "merit:" + merit.getId() + ":" + rating,
+                                "Merit: " + merit.getName() + " " + previous + "→" + rating,
+                                rating * 3,
+                                true));
+                previous = rating;
+            }
+        }
+    }
+
+    private static void addSpecialtyCharges(
+            CharacterData current, CharacterSaveState snapshot, List<Charge> charges) {
+        for (Specialty specialty : current.getSpecialties()) {
+            if (blank(specialty.getName())
+                    || orEmpty(snapshot.specialties).stream()
+                            .anyMatch(saved ->
+                                    saved.id != null
+                                            ? Objects.equals(saved.id, specialty.getId())
+                                            : Objects.equals(saved.ability, specialty.getAbility())
+                                                    && Objects.equals(
+                                                            saved.name, specialty.getName())))
+                continue;
+            charges.add(
+                    new Charge(
+                            "specialty:" + specialty.getId(),
+                            "Specialty: "
+                                    + specialty.getName()
+                                    + " ("
+                                    + specialty.getAbility()
+                                    + ")",
+                            3,
+                            true));
+        }
+    }
+
+    private static void addCharmCharges(
+            CharacterData current, CharacterSaveState snapshot, List<Charge> charges) {
+        Map<String, Integer> baseline = new HashMap<>();
+        for (PurchasedCharm charm : snapshot.allUnlockedCharms()) {
+            baseline.merge(charm.id(), 1, Integer::sum);
+        }
+        Map<String, Integer> counts = new HashMap<>();
+        for (PurchasedCharm charm : current.getUnlockedCharms()) {
+            int count = counts.merge(charm.id(), 1, Integer::sum);
+            if (count <= baseline.getOrDefault(charm.id(), 0)) continue;
+
+            String key = "charm:" + charm.id() + ":" + count;
+            if (current.isArtifactEvocation(charm)) {
+                charges.add(new Charge(key, "Evocation: " + charm.name(), 10, true));
+                continue;
+            }
+            Ability ability = Ability.fromString(charm.ability());
+            if (ability == null && current.isCraftExpertise(charm.ability()))
+                ability = Ability.CRAFT;
+            if (ability != null) {
+                charges.add(
+                        new Charge(
+                                key,
+                                "Solar Charm: " + charm.name(),
+                                discounted(current, ability) ? 8 : 10,
+                                false));
+            } else if (current.isMartialArtsStyle(charm.ability())) {
+                boolean discounted =
+                        discounted(current, Ability.BRAWL)
+                                || current.getMartialArtsStyles().stream()
+                                        .anyMatch(style ->
+                                                Objects.equals(
+                                                                style.getStyleName(),
+                                                                charm.ability())
+                                                        && (style.isCaste() || style.isFavored()));
+                charges.add(
+                        new Charge(
+                                key,
+                                "Martial Arts Charm: " + charm.name(),
+                                discounted ? 8 : 10,
+                                true));
+            } else {
+                // Older saves can contain Evocations from before artifact instances were
+                // introduced.
+                charges.add(new Charge(key, charm.name(), 10, true));
+            }
+        }
+    }
+
+    private static void addSpellCharges(
+            CharacterData current, CharacterSaveState snapshot, List<Charge> charges) {
+        int cost = discounted(current, Ability.OCCULT) ? 8 : 10;
+        for (Spell spell : current.getSpells()) {
+            if (orEmpty(snapshot.spells).stream()
+                    .anyMatch(saved -> Objects.equals(saved.id, spell.getId()))) continue;
+            var circle = Spell.Circle.fromString(spell.getCircle());
+            if (SorceryRules.isFreeControlSpell(current, spell)
+                    && !hadControlSpellAtCreation(snapshot, circle)) continue;
+            charges.add(
+                    new Charge("spell:" + spell.getId(), "Spell: " + spell.getName(), cost, true));
+        }
+    }
+
+    private static void allocateXp(
+            List<XpExpenditure> manualExpenses,
+            List<Charge> charges,
+            Map<String, Integer> previousAllocations,
+            ExperienceStatus status) {
+        int manualSolar =
+                manualExpenses.stream()
+                        .filter(XpExpenditure::solar)
+                        .mapToInt(XpExpenditure::amount)
+                        .sum();
+        int committedSolar =
+                charges.stream()
+                        .filter(Charge::solarEligible)
+                        .mapToInt(charge ->
+                                Math.min(
+                                        charge.cost(),
+                                        previousAllocations.getOrDefault(charge.key(), 0)))
+                        .sum();
+        int solarAvailable = Math.max(0, status.totalSolarXpAwarded - manualSolar - committedSolar);
+        for (Charge charge : charges) {
+            int solar = 0;
+            if (charge.solarEligible()) {
+                Integer assigned = previousAllocations.get(charge.key());
+                if (assigned == null) {
+                    solar = Math.min(charge.cost(), solarAvailable);
+                    solarAvailable -= solar;
+                } else {
+                    solar = Math.min(charge.cost(), assigned);
+                }
+                status.allocations.put(charge.key(), solar);
+            }
+            status.add(
+                    new ExperiencePurchase(
+                            charge.description(),
+                            charge.cost(),
+                            charge.solarEligible(),
+                            solar,
+                            null));
+        }
+        for (XpExpenditure expense : manualExpenses) {
+            status.add(
+                    new ExperiencePurchase(
+                            expense.description(),
+                            expense.amount(),
+                            expense.solar(),
+                            expense.solar() ? expense.amount() : 0,
+                            expense));
+        }
     }
 
     private static boolean hadControlSpellAtCreation(
             CharacterSaveState snapshot, Spell.Circle circle) {
         if (snapshot.controlSpells != null) return snapshot.controlSpells.containsKey(circle);
-        return snapshot.spells != null
-                && snapshot.spells.stream()
+        return orEmpty(snapshot.spells).stream()
                         .anyMatch(s -> circle == Spell.Circle.fromString(s.circle))
                 && snapshot.allUnlockedCharms().stream()
                         .anyMatch(c ->
                                 SorceryRules.initiationCharm(circle).equalsIgnoreCase(c.name()));
+    }
+
+    private static boolean discounted(CharacterData current, Ability ability) {
+        return current.getCasteAbility(ability).get() || current.getFavoredAbility(ability).get();
+    }
+
+    private static IntUnaryOperator abilityCost(boolean discounted) {
+        return old -> old == 0 ? 3 : old * 2 - (discounted ? 1 : 0);
+    }
+
+    private static int rating(Map<String, Integer> ratings, String name, int fallback) {
+        return ratings == null ? fallback : ratings.getOrDefault(name, fallback);
+    }
+
+    private static boolean sameItem(String savedId, String savedName, String id, String name) {
+        return savedId == null ? Objects.equals(savedName, name) : Objects.equals(savedId, id);
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static <T> List<T> orEmpty(List<T> items) {
+        return items == null ? List.of() : items;
     }
 }

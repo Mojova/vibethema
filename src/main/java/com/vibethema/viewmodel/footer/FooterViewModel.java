@@ -68,6 +68,11 @@ public class FooterViewModel implements ViewModel {
         ListChangeListener<Object> listUpdater = c -> update();
 
         data.modeProperty().addListener(updater);
+        data.creationProfileProperty().addListener(updater);
+        data.experienceStatusProperty()
+                .addListener((obs, oldV, newV) -> {
+                    if (data.isExperienced()) updateExperiencedStatus();
+                });
         data.exaltTypeProperty().addListener(updater);
         data.limitTriggerProperty().addListener(updater);
         data.casteProperty().addListener(updater);
@@ -162,7 +167,8 @@ public class FooterViewModel implements ViewModel {
 
     private void updateCreationStatus() {
         CreationRuleEngine.CreationStatus status = CreationRuleEngine.calculateStatus(data);
-        bpSpentText.set("BP Spent: " + status.bonusPointsSpent + "/15");
+        var profile = data.getCreationProfile();
+        bpSpentText.set("BP Spent: " + status.bonusPointsSpent + "/" + profile.bonusPoints());
         bpStyle.set(status.overBonusPoints ? "vbtm-status-warning" : "vbtm-status-normal");
         casteText.set("Caste: " + data.casteAbilityCountProperty().get() + "/5");
         favoredText.set("Favored: " + data.favoredAbilityCountProperty().get() + "/5");
@@ -172,9 +178,9 @@ public class FooterViewModel implements ViewModel {
                         status.physicalDots, status.socialDots, status.mentalDots));
         abilitiesText.set("Abilities: " + status.abilitiesSpent + "/28");
         specialtiesText.set("Specialties: " + status.specialtiesSpent + "/4");
-        charmsText.set("Charms: " + status.charmsSpent + "/15");
+        charmsText.set("Charms: " + status.charmsSpent + "/" + profile.charms());
 
-        meritsText.set("Merits: " + status.meritsSpent + "/10");
+        meritsText.set("Merits: " + status.meritsSpent + "/" + profile.meritDots());
         CreationValidator.Result result = validator.get();
         if (!validationIssues.equals(result.issues())) validationIssues.setAll(result.issues());
         finalizeDisabled.set(!result.isReady());
@@ -191,8 +197,7 @@ public class FooterViewModel implements ViewModel {
     }
 
     private void updateExperiencedStatus() {
-        ExperienceRuleEngine.ExperienceStatus status =
-                ExperienceRuleEngine.calculateStatus(data, data.getCreationSnapshot());
+        var status = data.getExperienceStatus();
         regularXpText.set(
                 "Regular XP: " + status.regularXpSpent + "/" + status.totalRegularXpAwarded);
         regularXpStyle.set(

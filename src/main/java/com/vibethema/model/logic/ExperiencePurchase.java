@@ -1,15 +1,13 @@
 package com.vibethema.model.logic;
 
-public class ExperiencePurchase {
-    private final String description;
-    private final int cost;
-    private final boolean canUseSolarXp;
+import com.vibethema.model.progression.XpExpenditure;
 
-    public ExperiencePurchase(String description, int cost, boolean canUseSolarXp) {
-        this.description = description;
-        this.cost = cost;
-        this.canUseSolarXp = canUseSolarXp;
-    }
+public record ExperiencePurchase(
+        String description,
+        int cost,
+        boolean canUseSolarXp,
+        int solarSpent,
+        XpExpenditure manualExpense) {
 
     public String getDescription() {
         return description;
@@ -19,7 +17,7 @@ public class ExperiencePurchase {
         return cost;
     }
 
-    public boolean canUseSolarXp() {
-        return canUseSolarXp;
+    public int regularSpent() {
+        return cost - solarSpent;
     }
 }
