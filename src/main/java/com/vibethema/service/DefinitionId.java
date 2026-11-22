@@ -3,6 +3,7 @@ package com.vibethema.service;
 import com.vibethema.model.ExaltType;
 import com.vibethema.model.mystic.CharmKind;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Generates stable, source-aware identifiers for imported definitions. */
@@ -47,6 +48,6 @@ public final class DefinitionId {
     }
 
     private static String canonical(String value) {
-        return value == null ? "" : value.trim().replaceAll("\\s+", " ").toLowerCase();
+        return value == null ? "" : value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 }

@@ -2,6 +2,7 @@ package com.vibethema.service;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.vibethema.model.equipment.Weapon;
 import com.vibethema.service.pdf.core.CoreAnimaExtractor;
 import com.vibethema.service.pdf.core.CoreArtifactExtractor;
 import com.vibethema.service.pdf.core.CoreCharmExtractor;
@@ -23,134 +24,83 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 
 public class PdfExtractor {
-    public enum PdfSource {
-        CORE,
-        MOSE
-    }
-
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
     public void extractAll(File pdfFile, ImportContext context, Consumer<Double> progressCallback)
             throws IOException {
-        extractAll(pdfFile, context, true, PdfSource.CORE, progressCallback);
+        SourceInstaller.install(
+                context,
+                staging -> {
+                    try (PDDocument document = Loader.loadPDF(pdfFile)) {
+                        validateCorePdf(document);
+                        extractCore(document, context.sourceId(), staging, progressCallback);
+                    }
+                    CoreCatalogLayout.requireComplete(staging);
+                });
+        reportProgress(progressCallback, 1.0);
     }
 
-    public void extractAll(
-            File pdfFile,
-            ImportContext context,
-            boolean extractKeywords,
-            PdfSource source,
-            Consumer<Double> progressCallback)
+    private void extractCore(
+            PDDocument document, String sourceId, Path output, Consumer<Double> progressCallback)
             throws IOException {
-        String sourceId = context == null ? SourceManifest.coreBook().sourceId : context.sourceId();
-        try (PDDocument document = Loader.loadPDF(pdfFile)) {
-            if (source == PdfSource.CORE) validateCorePdf(document);
-            if (context != null) context.writeManifest();
-            PDFTextStripper stripper = new PDFTextStripper();
+        PDFTextStripper stripper = new PDFTextStripper();
 
-            if (source == PdfSource.CORE) {
-                // 1. Solar Charms (Pages 250 - 466)
-                if (progressCallback != null) progressCallback.accept(0.1);
-                stripper.setStartPage(250);
-                stripper.setEndPage(466);
-                String charmText = stripper.getText(document);
-                CoreCharmExtractor charmExtractor = new CoreCharmExtractor();
-                charmExtractor.setSourceId(sourceId);
-                if (context != null)
-                    charmExtractor.setOverrideOutputPath(context.sourceDirectory());
-                charmExtractor.extractAndSave(charmText, "");
+        reportProgress(progressCallback, 0.1);
+        CoreCharmExtractor charms = new CoreCharmExtractor();
+        charms.setSourceId(sourceId);
+        charms.setOverrideOutputPath(output);
+        charms.extractAndSave(readPages(document, stripper, 250, 466), "");
 
-                // 2. Sorcery (Pages 470 - 495)
-                if (progressCallback != null) progressCallback.accept(0.5);
-                stripper.setStartPage(470);
-                stripper.setEndPage(495);
-                String spellText = stripper.getText(document);
-                CoreSpellExtractor spellExtractor = new CoreSpellExtractor();
-                spellExtractor.setSourceId(sourceId);
-                if (context != null)
-                    spellExtractor.setOverrideOutputPath(context.sourceDirectory());
-                spellExtractor.extractAndSave(spellText, "");
+        reportProgress(progressCallback, 0.5);
+        CoreSpellExtractor spells = new CoreSpellExtractor();
+        spells.setSourceId(sourceId);
+        spells.setOverrideOutputPath(output);
+        spells.extractAndSave(readPages(document, stripper, 470, 495), "");
 
-                // 3. Weapon and armor templates and equipment tags (printed pages 580-601).
-                if (progressCallback != null) progressCallback.accept(0.8);
-                stripper.setStartPage(581);
-                stripper.setEndPage(602);
-                String equipText = stripper.getText(document);
-                CoreEquipmentExtractor equipExtractor = new CoreEquipmentExtractor();
-                equipExtractor.setSourceId(sourceId);
-                if (context != null)
-                    equipExtractor.setOverrideOutputPath(context.sourceDirectory());
-                equipExtractor.extractAndSaveTags(equipText);
-                equipExtractor.extractAndSaveWeapons(equipText);
-                equipExtractor.extractAndSaveArmor(equipText);
+        reportProgress(progressCallback, 0.8);
+        // Weapon and armor templates and tags (printed pages 580–601).
+        String equipmentText = readPages(document, stripper, 581, 602);
+        CoreEquipmentExtractor equipment = new CoreEquipmentExtractor();
+        equipment.setSourceId(sourceId);
+        equipment.setOverrideOutputPath(output);
+        equipment.extractAndSaveTags(equipmentText);
+        equipment.extractAndSaveWeapons(equipmentText);
+        equipment.extractAndSaveArmor(equipmentText);
 
-                // Named artifacts and their Evocations (printed pages 614-629).
-                PDFTextStripper artifactStripper = new PDFTextStripper();
-                artifactStripper.setStartPage(615);
-                artifactStripper.setEndPage(630);
-                artifactStripper.setParagraphStart("\n");
-                new CoreArtifactExtractor()
-                        .extractAndSave(
-                                artifactStripper.getText(document),
-                                sourceId,
-                                context == null
-                                        ? PathService.getCustomDataPath()
-                                        : context.sourceDirectory());
+        // Named artifacts and their Evocations (printed pages 614–629).
+        PDFTextStripper artifactStripper = new PDFTextStripper();
+        artifactStripper.setParagraphStart("\n");
+        new CoreArtifactExtractor()
+                .extractAndSave(readPages(document, artifactStripper, 615, 630), sourceId, output);
 
-                // 4. Merits (Pages 157 - 168)
-                if (progressCallback != null) progressCallback.accept(0.9);
-                stripper.setStartPage(157);
-                stripper.setEndPage(168);
-                String meritText = stripper.getText(document);
-                CoreMeritExtractor meritExtractor = new CoreMeritExtractor();
-                meritExtractor.setSourceId(sourceId);
-                if (context != null)
-                    meritExtractor.setOverrideOutputPath(context.sourceDirectory());
-                meritExtractor.extractAndSave(meritText, "");
+        reportProgress(progressCallback, 0.9);
+        CoreMeritExtractor merits = new CoreMeritExtractor();
+        merits.setSourceId(sourceId);
+        merits.setOverrideOutputPath(output);
+        merits.extractAndSave(readPages(document, stripper, 157, 168), "");
 
-                // 5. Anima abilities (printed pages 175-177, PDF pages 176-178)
-                if (progressCallback != null) progressCallback.accept(0.95);
-                stripper.setStartPage(176);
-                stripper.setEndPage(178);
-                CoreAnimaExtractor animaExtractor = new CoreAnimaExtractor();
-                animaExtractor.setSourceId(sourceId);
-                if (context != null)
-                    animaExtractor.setOverrideOutputPath(context.sourceDirectory());
-                animaExtractor.extractAndSave(stripper.getText(document), "");
+        reportProgress(progressCallback, 0.95);
+        // Anima abilities (printed pages 175–177).
+        CoreAnimaExtractor anima = new CoreAnimaExtractor();
+        anima.setSourceId(sourceId);
+        anima.setOverrideOutputPath(output);
+        anima.extractAndSave(readPages(document, stripper, 176, 178), "");
 
-                // 6. Keywords (Page range overlap with charms + martial arts section)
-                if (extractKeywords) {
-                    StringBuilder combinedKeywords = new StringBuilder();
+        String generalKeywords = readPages(document, stripper, 250, 260);
+        String martialArtsKeywords = readPages(document, stripper, 426, 428);
+        extractAndSaveKeywords(generalKeywords + "\n" + martialArtsKeywords, output);
+        saveDefaultUnarmedWeapon(output);
+    }
 
-                    // General Charm Keywords (Pages 250 - 260)
-                    stripper.setStartPage(250);
-                    stripper.setEndPage(260);
-                    combinedKeywords.append(stripper.getText(document));
+    private static String readPages(
+            PDDocument document, PDFTextStripper stripper, int start, int end) throws IOException {
+        stripper.setStartPage(start);
+        stripper.setEndPage(end);
+        return stripper.getText(document);
+    }
 
-                    // Martial Arts Keywords (Pages 426 - 428)
-                    stripper.setStartPage(426);
-                    stripper.setEndPage(428);
-                    combinedKeywords.append("\n").append(stripper.getText(document));
-
-                    extractAndSaveKeywords(
-                            combinedKeywords.toString(),
-                            context == null ? null : context.sourceDirectory());
-                }
-
-                saveDefaultUnarmedWeapon(context == null ? null : context.sourceDirectory());
-            } else if (source == PdfSource.MOSE) {
-                // MoSE specifically - keep simple whole-text for now or add MoSEExtractor
-                if (progressCallback != null) progressCallback.accept(0.1);
-                String fullText = stripper.getText(document);
-                CoreCharmExtractor charmExtractor = new CoreCharmExtractor();
-                charmExtractor.setSourceId(sourceId);
-                if (context != null)
-                    charmExtractor.setOverrideOutputPath(context.sourceDirectory());
-                charmExtractor.extractAndSave(fullText, ""); // Fallback to Core extractor for MoSE
-            }
-
-            if (progressCallback != null) progressCallback.accept(1.0);
-        }
+    private static void reportProgress(Consumer<Double> callback, double progress) {
+        if (callback != null) callback.accept(progress);
     }
 
     /** Reject PDFs that do not resemble the Core book before creating any import output. */
@@ -163,11 +113,11 @@ public class PdfExtractor {
 
         PDFTextStripper stripper = new PDFTextStripper();
         String[] markers = {"Charms", "Sorcery", "weapons", "Merits"};
-        int[][] ranges = {{250, 466}, {470, 495}, {585, 610}, {157, 168}};
+        int[][] ranges = {{250, 466}, {470, 495}, {581, 602}, {157, 168}};
         for (int i = 0; i < ranges.length; i++) {
-            stripper.setStartPage(ranges[i][0]);
-            stripper.setEndPage(ranges[i][1]);
-            String text = stripper.getText(document).toLowerCase(Locale.ROOT);
+            String text =
+                    readPages(document, stripper, ranges[i][0], ranges[i][1])
+                            .toLowerCase(Locale.ROOT);
             if (!text.contains(markers[i].toLowerCase(Locale.ROOT))) {
                 throw new IOException(
                         "This PDF does not appear to be the Exalted 3rd Edition Core book "
@@ -181,7 +131,7 @@ public class PdfExtractor {
 
     private void saveDefaultUnarmedWeapon(Path outputBasePath) throws IOException {
         Map<String, Object> unarmed = new LinkedHashMap<>();
-        unarmed.put("id", com.vibethema.model.equipment.Weapon.UNARMED_ID);
+        unarmed.put("id", Weapon.UNARMED_ID);
         unarmed.put("name", "Unarmed");
         unarmed.put("range", "CLOSE");
         unarmed.put("type", "MORTAL");
@@ -194,18 +144,9 @@ public class PdfExtractor {
         unarmed.put("equipped", false);
         unarmed.put("tags", Arrays.asList("Bashing", "Brawl", "Grappling", "Natural"));
 
-        Path outDir =
-                outputBasePath != null
-                        ? outputBasePath.resolve("equipment").resolve("weapons")
-                        : com.vibethema.service.EquipmentDataService.getWeaponsPath();
-        if (outDir == null) {
-            outDir =
-                    java.nio.file.Paths.get(
-                            System.getProperty("user.home"), ".vibethema", "equipment", "weapons");
-        }
-
-        if (!Files.exists(outDir)) Files.createDirectories(outDir);
-        Path filePath = outDir.resolve(com.vibethema.model.equipment.Weapon.UNARMED_ID + ".json");
+        Path outDir = outputBasePath.resolve("equipment/weapons");
+        Files.createDirectories(outDir);
+        Path filePath = outDir.resolve(Weapon.UNARMED_ID + ".json");
         try (Writer writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
             gson.toJson(unarmed, writer);
         }
@@ -272,11 +213,9 @@ public class PdfExtractor {
             addKeyword(outputKeywords, currentKeyword, text.substring(lastEnd));
         }
 
-        Path outDir =
-                outputBasePath != null
-                        ? outputBasePath.resolve("charms")
-                        : CharmDataService.getUserCharmsPath();
-        if (!Files.exists(outDir)) Files.createDirectories(outDir);
+        if (outputKeywords.isEmpty()) throw new IOException("No Core Charm keywords found");
+        Path outDir = outputBasePath.resolve("charms");
+        Files.createDirectories(outDir);
         Path filePath = outDir.resolve("keywords.json");
         try (Writer writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
             gson.toJson(outputKeywords, writer);

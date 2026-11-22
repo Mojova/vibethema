@@ -200,7 +200,7 @@ public class CoreCharmExtractor extends BaseCharmExtractor {
             Map<String, Object> bridgePrerequisite = null;
             String cleanPrereqs = rawPrereqs.trim();
             if (cleanPrereqs.equals("???")) cleanPrereqs = "";
-            if (cleanPrereqs.toLowerCase().startsWith("none")) {
+            if (cleanPrereqs.toLowerCase(Locale.ROOT).startsWith("none")) {
                 cleanPrereqs = cleanPrereqs.substring(4).trim();
             }
 
@@ -217,7 +217,7 @@ public class CoreCharmExtractor extends BaseCharmExtractor {
                         cleanPrereqs
                                 .replaceAll(dashPattern + "\\s*(?=[a-z])", "")
                                 .replaceAll(dashPattern + "\\s+(?=[A-Z])", "-");
-                if (cleanPrereqs.toLowerCase().startsWith("or any ")) {
+                if (cleanPrereqs.toLowerCase(Locale.ROOT).startsWith("or any ")) {
                     cleanPrereqs = "None " + cleanPrereqs;
                 }
                 String normalizedPrerequisiteText = cleanPrereqs;
@@ -418,7 +418,7 @@ public class CoreCharmExtractor extends BaseCharmExtractor {
                 } else if (complexMatcher.find()) {
                     String mandatoryName = complexMatcher.group(1).trim();
                     String countStr = complexMatcher.group(2);
-                    String fullMatch = complexMatcher.group(0).toLowerCase();
+                    String fullMatch = complexMatcher.group(0).toLowerCase(Locale.ROOT);
                     boolean nonExcellency =
                             fullMatch.contains("non-excellency")
                                     || fullMatch.contains("non-ex-cellency")
@@ -509,7 +509,8 @@ public class CoreCharmExtractor extends BaseCharmExtractor {
                 }
             }
             // Automate Stackable if 'repurchase' is mentioned in the full text
-            if (fullText.toLowerCase().contains("repurchase") && !kwList.contains("Stackable")) {
+            if (fullText.toLowerCase(Locale.ROOT).contains("repurchase")
+                    && !kwList.contains("Stackable")) {
                 kwList.add("Stackable");
             }
             charmMap.put("keywords", kwList);
@@ -570,7 +571,7 @@ public class CoreCharmExtractor extends BaseCharmExtractor {
             return false;
 
         // ALL CAPS lines are usually headers or sidebars
-        if (trimmed.equals(trimmed.toUpperCase()) && trimmed.length() > 5) {
+        if (trimmed.equals(trimmed.toUpperCase(Locale.ROOT)) && trimmed.length() > 5) {
             // Ignore known page junk that isn't a real description or header
             if (isSidebarLine(trimmed)) return false;
             return true;
@@ -978,7 +979,7 @@ public class CoreCharmExtractor extends BaseCharmExtractor {
 
     private int parseNumber(String val) {
         if (val == null) return 0;
-        switch (val.toLowerCase()) {
+        switch (val.toLowerCase(Locale.ROOT)) {
             case "one":
                 return 1;
             case "two":

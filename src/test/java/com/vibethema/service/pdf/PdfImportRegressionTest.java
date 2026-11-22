@@ -20,6 +20,7 @@ import com.vibethema.service.EquipmentDataService;
 import com.vibethema.service.ImportContext;
 import com.vibethema.service.PdfExtractor;
 import com.vibethema.service.SourceManifest;
+import com.vibethema.service.pdf.core.CoreSpellExtractor;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,10 @@ import java.nio.file.Paths;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -45,6 +50,18 @@ public class PdfImportRegressionTest {
                     .resolve("reference")
                     .resolve(SOURCE_ID)
                     .resolve(com.vibethema.service.CharmCollection.VERSION);
+    private static final String SORCERY_PAGE_HEADER =
+            "M A R T I A L  A R T S  A N D  S O R C E R Y";
+    private static final Pattern LEGACY_SPELL_PAGE_BREAK =
+            Pattern.compile(
+                    "(?m)^(?:(?:"
+                            + SORCERY_PAGE_HEADER
+                            + ")?\\h*\\R)?EX3\\h*\\R[0-9]{3}\\h*(?:\\R|\\z)");
+    private static final Pattern SPELL_PAGE_FURNITURE =
+            Pattern.compile(
+                    "(?m)^\\h*(?:EX3|C H A P T E R  [78]|[0-9]{3}|"
+                            + SORCERY_PAGE_HEADER
+                            + ")\\h*$");
 
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
@@ -55,8 +72,11 @@ public class PdfImportRegressionTest {
         logger.info("Running PDF import regression test...");
         PdfExtractor extractor = new PdfExtractor();
         Path source = tempDir.resolve("official").resolve(SOURCE_ID);
+        Path staleWeapon = source.resolve("equipment/weapons/obsolete.json");
+        Files.createDirectories(staleWeapon.getParent());
+        Files.writeString(staleWeapon, "{}");
 
-        // Run full extraction to temp directory
+        // Reimport over a catalog containing an old definition.
         extractor.extractAll(
                 CORE_PDF.toFile(),
                 new ImportContext(SourceManifest.coreBook(), source),
@@ -66,6 +86,7 @@ public class PdfImportRegressionTest {
                         logger.info("Extraction progress: {}%", (int) (progress * 100));
                 });
 
+        assertFalse(Files.exists(staleWeapon));
         assertEyeOfTheUnconqueredSunPrerequisite(source);
         assertCharmDescriptionCleanup(source);
         assertEquipmentTags(source);
@@ -73,6 +94,7 @@ public class PdfImportRegressionTest {
         assertArmorTemplates(source);
         assertNamedArtifacts(source);
         assertEquipmentCatalogLoads(tempDir);
+        assertSpellMetadata(source);
         var anima =
                 JsonParser.parseString(Files.readString(source.resolve("anima/anima.json")))
                         .getAsJsonObject();
@@ -121,35 +143,53 @@ public class PdfImportRegressionTest {
             return;
         }
 
-        // Verify all files in reference directory
-        try (Stream<Path> stream = Files.walk(REFERENCE_DIR)) {
-            stream.filter(Files::isRegularFile)
-                    .filter(p -> p.toString().endsWith(".json"))
-                    .forEach(refPath -> {
-                        Path relative = REFERENCE_DIR.relativize(refPath);
-                        Path actualPath = source.resolve(relative);
-
-                        assertTrue(
-                                Files.exists(actualPath),
-                                "Expected file missing in output: " + relative);
-
-                        logger.info("Comparing: {}", relative);
-                        assertJsonEquals(refPath, actualPath);
-                    });
+        Set<Path> expected = jsonPaths(REFERENCE_DIR);
+        assertEquals(expected, jsonPaths(source), "Catalog files must match the reference");
+        for (Path relative : expected) {
+            assertJsonEquals(REFERENCE_DIR.resolve(relative), source.resolve(relative));
         }
+    }
 
-        // Semantic assertions also cover data without a local exact snapshot.
-        try (Stream<Path> stream = Files.walk(source)) {
-            stream.filter(Files::isRegularFile)
-                    .filter(p -> p.toString().endsWith(".json"))
-                    .forEach(actualPath -> {
-                        Path relative = source.relativize(actualPath);
-                        Path refPath = REFERENCE_DIR.resolve(relative);
-                        if (!Files.exists(refPath)) {
-                            logger.warn("No local exact snapshot for {}", relative);
-                        }
-                    });
+    private static Set<Path> jsonPaths(Path root) throws IOException {
+        try (Stream<Path> stream = Files.walk(root)) {
+            return stream.filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".json"))
+                    .map(root::relativize)
+                    .collect(Collectors.toCollection(TreeSet::new));
         }
+    }
+
+    private void assertSpellMetadata(Path source) throws IOException {
+        var counts = Map.of("terrestrial", 12, "celestial", 8, "solar", 4);
+        boolean foundSummonElemental = false;
+        for (var circle : counts.entrySet()) {
+            var collection =
+                    JsonParser.parseString(
+                                    Files.readString(
+                                            source.resolve("spells/" + circle.getKey() + ".json")))
+                            .getAsJsonObject();
+            assertEquals(CoreSpellExtractor.VERSION, collection.get("version").getAsString());
+            var spells = collection.getAsJsonArray("spells");
+            assertEquals(circle.getValue().intValue(), spells.size(), circle.getKey());
+            for (var entry : spells) {
+                var spell = entry.getAsJsonObject();
+                String name = spell.get("name").getAsString();
+                String description = spell.get("description").getAsString();
+                String duration = spell.get("duration").getAsString();
+                assertFalse(duration.isBlank(), name);
+                assertFalse(description.isBlank(), name);
+                assertFalse(SPELL_PAGE_FURNITURE.matcher(description).find(), name);
+                assertFalse(description.contains("Duration:"), name);
+                assertFalse(description.contains("Keywords:"), name);
+                if ("Summon Elemental".equals(name)) {
+                    foundSummonElemental = true;
+                    assertEquals("Instant", duration);
+                    assertTrue(spell.getAsJsonArray("keywords").isEmpty());
+                    assertTrue(description.startsWith("Drawing and shaping Essence"));
+                }
+            }
+        }
+        assertTrue(foundSummonElemental);
     }
 
     private void assertEquipmentCatalogLoads(Path dataDirectory) {
@@ -701,6 +741,10 @@ public class PdfImportRegressionTest {
                 refJson.getAsJsonObject().remove("importedAt");
                 actJson.getAsJsonObject().remove("importedAt");
             }
+            if (expected.getParent().getFileName().toString().equals("spells")
+                    && "0.1.0".equals(refJson.getAsJsonObject().get("version").getAsString())) {
+                correctLegacySpellSnapshot(refJson.getAsJsonObject());
+            }
 
             // Using Gson's built-in equality which is content-based and formatting-agnostic
             if (!refJson.equals(actJson)) {
@@ -712,6 +756,28 @@ public class PdfImportRegressionTest {
             }
         } catch (IOException e) {
             fail("Failed to read JSON files for comparison: " + e.getMessage());
+        }
+    }
+
+    /** Apply the known page-break corrections to the old reference in memory. */
+    private static void correctLegacySpellSnapshot(JsonObject collection) {
+        collection.addProperty("version", CoreSpellExtractor.VERSION);
+        var misplacedMetadata =
+                Pattern.compile("^Keywords:\\h*None\\h*\\RDuration:\\h*(Instant)\\h*\\R");
+        for (var entry : collection.getAsJsonArray("spells")) {
+            var spell = entry.getAsJsonObject();
+            String description =
+                    LEGACY_SPELL_PAGE_BREAK
+                            .matcher(spell.get("description").getAsString())
+                            .replaceAll("");
+            if ("Summon Elemental".equals(spell.get("name").getAsString())) {
+                var metadata = misplacedMetadata.matcher(description);
+                if (metadata.find()) {
+                    spell.addProperty("duration", metadata.group(1));
+                    description = description.substring(metadata.end());
+                }
+            }
+            spell.addProperty("description", description.strip());
         }
     }
 }

@@ -35,7 +35,7 @@ Evocation collection uses the matching equipment definition ID. Adding an artifa
 equipment and tree to the character. The save groups the editable tree and its unlocks by equipment
 instance ID. Renaming an item or reimporting the book preserves its existing Evocation IDs.
 
-## Importing a book
+## Importing the Core Book
 
 ```bash
 mvn compile exec:java \
@@ -45,8 +45,14 @@ mvn compile exec:java \
 
 Generated regression fixtures use `data_source/reference/<source-id>/<format-version>/`
 (currently `0.3.0`). Semantic extraction checks always run when the local PDF is present;
-exact snapshot comparison requires fixtures for the current format. Older snapshots are left untouched. PDFs and generated
-reference data are local development inputs and are not distributed by the project.
+snapshot comparison requires fixtures for the current format and checks the complete set of JSON files.
+The spell collection format marker is `0.2.0`. The regression test applies known page-break fixes in
+memory when comparing older spell snapshots. PDFs and generated reference data are local development
+inputs and are not distributed by the project.
+
+The importer builds the official source in a staging directory. When extraction and validation
+succeed, the new source replaces the old directory, so retired definitions disappear on reimport.
+Custom definitions are stored separately. Core is the supported PDF import source.
 
 ## Charm collections (format 0.3.0)
 

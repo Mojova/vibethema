@@ -109,8 +109,9 @@ The project strictly follows the **Model-View-ViewModel (MVVM)** pattern using t
 The PDF extraction system is designed for high-fidelity parsing of official Exalted 3e rulebooks and supplements.
 
 ### Extraction Pipeline
-1.  **Input**: PDF file and `PdfSource` (e.g., `CORE`, `MOSE`).
-2.  **Coordination**: `PdfExtractor` selects the correct book-specific parser.
+1.  **Input**: Core Book PDF and its `ImportContext`.
+2.  **Coordination**: `PdfExtractor` runs the Core section parsers. `SourceInstaller` stages the
+    output and replaces the installed source after validation.
     Core imports also use `CoreAnimaExtractor` for printed pages 175-177 (PDF pages 176-178),
     writing `anima/anima.json` beneath the source directory. Its `animaAbilities` array contains
     one universal Solar group, an Anima Levels group, and five caste groups, with stable source-aware IDs, `exaltTypes`,
@@ -136,7 +137,7 @@ To ensure parsing logic remains consistent without committing copyrighted materi
     - `core_book.pdf`: The official PDF for extraction.
     - `reference/`: Directory containing "known good" JSONs (must replicate the app's folder structure, e.g., `reference/<source-id>/0.3.0/charms/solar/archery.json`).
 - **Execution**: `mvn test -Dtest=PdfImportRegressionTest`.
-- **Logic**: The test performs a full extraction to a temporary directory, always runs semantic extraction assertions when the local PDF exists, and compares exact snapshots only when `reference/<source-id>/<format-version>/` exists. Incompatible earlier snapshots are not converted or modified. Unordered JSON content is verified using Gson's logical equality.
+- **Logic**: The test reimports into a temporary directory, always runs semantic extraction assertions when the local PDF exists, and compares snapshots when `reference/<source-id>/<format-version>/` exists. It checks the complete set of JSON paths and uses Gson's logical equality for content. The known corrections to the legacy spell snapshots are applied in memory.
 - **Reference data**: `reference/` directory contains "known good" JSONs: do not modify these under any circumstances. The user is the only one allowed to modify these files.
 - **Manual Extraction**: Use `com.vibethema.util.PdfImportTool` to run the extraction process from the command line and inspect the resulting JSON data.
     - Usage: `mvn compile exec:java -Dexec.mainClass="com.vibethema.util.PdfImportTool" -Dexec.args="<pdf-path> [output-dir]"`

@@ -26,51 +26,19 @@ public class PdfImportHelper {
     private static final Logger logger = LoggerFactory.getLogger(PdfImportHelper.class);
 
     public static void importCorePdf(Window owner, Runnable onComplete) {
-        importPdf(
-                owner,
-                "Select Exalted Core 3e PDF",
-                "",
-                true,
-                PdfExtractor.PdfSource.CORE,
-                onComplete);
-    }
-
-    public static void importMosePdf(Window owner, Runnable onComplete) {
-        importPdf(
-                owner,
-                "Select Miracles of the Solar Exalted PDF",
-                "-mose",
-                false,
-                PdfExtractor.PdfSource.MOSE,
-                onComplete);
-    }
-
-    private static void importPdf(
-            Window owner,
-            String title,
-            String suffix,
-            boolean extractKeywords,
-            PdfExtractor.PdfSource source,
-            Runnable onComplete) {
         FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle(title);
+        fileChooser.setTitle("Select Exalted Core 3e PDF");
         fileChooser
                 .getExtensionFilters()
                 .add(new FileChooser.ExtensionFilter("PDF Files", "*.pdf"));
         File file = fileChooser.showOpenDialog(owner);
 
         if (file != null) {
-            showImportProgress(owner, file, suffix, extractKeywords, source, onComplete);
+            showImportProgress(owner, file, onComplete);
         }
     }
 
-    private static void showImportProgress(
-            Window owner,
-            File pdfFile,
-            String suffix,
-            boolean extractKeywords,
-            PdfExtractor.PdfSource source,
-            Runnable onComplete) {
+    private static void showImportProgress(Window owner, File pdfFile, Runnable onComplete) {
         Stage progressStage = new Stage();
         progressStage.initModality(Modality.WINDOW_MODAL);
         progressStage.initOwner(owner);
@@ -95,16 +63,14 @@ public class PdfImportHelper {
                     @Override
                     protected Void call() throws Exception {
                         PdfExtractor extractor = new PdfExtractor();
+                        SourceManifest manifest = SourceManifest.coreBook();
                         ImportContext context =
                                 new ImportContext(
-                                        SourceManifest.coreBook(),
-                                        PathService.getOfficialSourcePath(
-                                                SourceManifest.coreBook().sourceId));
+                                        manifest,
+                                        PathService.getOfficialSourcePath(manifest.sourceId));
                         extractor.extractAll(
                                 pdfFile,
                                 context,
-                                extractKeywords,
-                                source,
                                 progress -> {
                                     Platform.runLater(() -> progressBar.setProgress(progress));
                                 });
@@ -117,10 +83,8 @@ public class PdfImportHelper {
             Alert alert =
                     new Alert(
                             Alert.AlertType.INFORMATION,
-                            source == PdfExtractor.PdfSource.CORE
-                                    ? "Import complete. Core data, named artifacts, and Evocations"
-                                            + " are available."
-                                    : "Import complete. Charms have been updated.",
+                            "Import complete. Core data, named artifacts, and Evocations are"
+                                    + " available.",
                             ButtonType.OK);
             alert.showAndWait();
             if (onComplete != null) {
@@ -131,7 +95,7 @@ public class PdfImportHelper {
         task.setOnFailed(e -> {
             progressStage.close();
             Throwable ex = task.getException();
-            logger.error("PDF Import failed for source: {}", source, ex);
+            logger.error("Core Book import failed", ex);
             Alert alert =
                     new Alert(
                             Alert.AlertType.ERROR,

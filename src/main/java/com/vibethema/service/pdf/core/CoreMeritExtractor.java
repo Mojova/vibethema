@@ -117,6 +117,7 @@ public class CoreMeritExtractor extends BaseCharmExtractor {
             merits.add(meritMap);
         }
 
+        if (merits.isEmpty()) throw new IOException("No Core merits found");
         saveMerits(merits, suffix);
     }
 

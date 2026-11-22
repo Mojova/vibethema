@@ -3,9 +3,23 @@ package com.vibethema.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class DefinitionIdTest {
+    @Test
+    void identityIsIndependentOfTheDefaultLocale() {
+        Locale original = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.UK);
+            String expected = DefinitionId.forSpell("book", "Ivory Ice", "CELESTIAL");
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            assertEquals(expected, DefinitionId.forSpell("book", "Ivory Ice", "CELESTIAL"));
+        } finally {
+            Locale.setDefault(original);
+        }
+    }
+
     @Test
     void idsAreStableForTheSameSourceAndIdentity() {
         assertEquals(

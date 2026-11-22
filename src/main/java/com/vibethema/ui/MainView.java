@@ -591,12 +591,7 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
                 PdfImportHelper.importCorePdf(
                         getScene().getWindow(), viewModel::refreshImportStatus));
 
-        MenuItem importMoseItem = new MenuItem("Import Miracles of the Solar Exalted...");
-        importMoseItem.setOnAction(e ->
-                PdfImportHelper.importMosePdf(
-                        getScene().getWindow(), viewModel::refreshImportStatus));
-
-        importMenu.getItems().addAll(importCoreItem, importMoseItem);
+        importMenu.getItems().add(importCoreItem);
         menuBar.getMenus().add(importMenu);
 
         Menu toolsMenu = new Menu("Tools");

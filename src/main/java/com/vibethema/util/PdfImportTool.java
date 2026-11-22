@@ -19,13 +19,17 @@ import java.util.stream.Stream;
 public class PdfImportTool {
 
     public static void main(String[] args) {
-        if (args.length < 1 || args.length == 2) {
+        if (args.length != 1 && args.length != 3) {
             System.err.println("Usage: PdfImportTool <pdf-path> [<source-id> <output-root>]");
             System.exit(1);
         }
 
         String pdfPath = args[0];
         String sourceId = args.length > 1 ? args[1] : SourceManifest.coreBook().sourceId;
+        if (!sourceId.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")) {
+            System.err.println("Invalid source ID: " + sourceId);
+            System.exit(1);
+        }
         Path outputDir =
                 args.length > 1
                         ? Paths.get(args[2]).resolve(sourceId)

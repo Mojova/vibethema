@@ -469,13 +469,13 @@ public class CharmDataService {
     public List<Spell> loadSpells(String circle, ExaltType exaltType) {
         List<Spell> result = new ArrayList<>();
 
-        String filename = circle.toLowerCase() + ".json";
+        String filename = circle.toLowerCase(Locale.ROOT) + ".json";
         for (Path sourcePath : officialPaths(exaltType, SPELLS_DIR)) {
             loadSpellsFromFile(sourcePath.resolve(filename), result, false);
         }
         loadSpellsFromFile(getUserSpellsPath().resolve(filename), result, true);
 
-        String customFilename = "custom-" + circle.toLowerCase() + ".json";
+        String customFilename = "custom-" + circle.toLowerCase(Locale.ROOT) + ".json";
         loadSpellsFromFile(getUserSpellsPath().resolve(customFilename), result, true);
 
         java.util.LinkedHashMap<String, Spell> merged = new java.util.LinkedHashMap<>();
@@ -512,7 +512,7 @@ public class CharmDataService {
 
     public void saveCustomSpell(Spell spell) throws IOException {
         String circle = spell.getCircle();
-        String filename = "custom-" + circle.toLowerCase() + ".json";
+        String filename = "custom-" + circle.toLowerCase(Locale.ROOT) + ".json";
         Path targetPath = getUserSpellsPath().resolve(filename);
 
         if (!Files.exists(targetPath.getParent())) {
@@ -561,7 +561,7 @@ public class CharmDataService {
 
     public void deleteCustomSpell(Spell spell) throws IOException {
         String circle = spell.getCircle();
-        String filename = "custom-" + circle.toLowerCase() + ".json";
+        String filename = "custom-" + circle.toLowerCase(Locale.ROOT) + ".json";
         Path targetPath = getUserSpellsPath().resolve(filename);
 
         if (!Files.exists(targetPath)) return;

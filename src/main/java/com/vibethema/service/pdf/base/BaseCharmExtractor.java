@@ -123,7 +123,7 @@ public abstract class BaseCharmExtractor {
                 // This is risky, so we only do it if the line is not ALL CAPS.
                 else if (currentPara.length() > 0
                         && currentPara.charAt(currentPara.length() - 1) == '-'
-                        && !line.equals(line.toUpperCase())) {
+                        && !line.equals(line.toUpperCase(Locale.ROOT))) {
                     skippingSidebar = false;
                 } else {
                     continue;
@@ -248,12 +248,12 @@ public abstract class BaseCharmExtractor {
 
         // Handle standalone page numbers and short page junk (e.g. "274", "EX3")
         if (trimmed.matches("\\d{1,3}")
-                || (trimmed.toUpperCase().equals(trimmed)
+                || (trimmed.toUpperCase(Locale.ROOT).equals(trimmed)
                         && (trimmed.length() <= 3 || trimmed.matches("E\\s*X\\s*3")))) {
             return true;
         }
 
-        String upper = trimmed.toUpperCase();
+        String upper = trimmed.toUpperCase(Locale.ROOT);
         // Catch sidebar headers like "ON HUNDRED SHADOW WAYS" or "ON SURPRISE ANTICIPATION METHOD"
         if (upper.startsWith("ON ") && upper.equals(trimmed) && trimmed.length() < 100) return true;
 
@@ -754,8 +754,8 @@ public abstract class BaseCharmExtractor {
                         .replaceAll("[-\\u00AD]\\s*(?=[a-z])", "")
                         .replaceAll("\\s+", " ")
                         .trim();
-        if (text.toLowerCase().startsWith("none ")) text = text.substring(5).trim();
-        if (text.toLowerCase().startsWith("or any ")) text = "None " + text;
+        if (text.toLowerCase(Locale.ROOT).startsWith("none ")) text = text.substring(5).trim();
+        if (text.toLowerCase(Locale.ROOT).startsWith("or any ")) text = "None " + text;
         Matcher bridge =
                 Pattern.compile("(?i)^(.+?)\\s+or\\s+any\\s+(\\d+)\\s+(.+)$").matcher(text);
         if (!bridge.find()) return null;
@@ -793,7 +793,8 @@ public abstract class BaseCharmExtractor {
                         1);
             }
         }
-        if (text.contains(",") && !text.toLowerCase().matches("(?s).*\\bany\\s+\\d+\\b.*")) {
+        if (text.contains(",")
+                && !text.toLowerCase(Locale.ROOT).matches("(?s).*\\bany\\s+\\d+\\b.*")) {
             List<Map<String, Object>> requirements = new ArrayList<>();
             for (String part : text.split(",")) {
                 if (!part.isBlank())
@@ -819,7 +820,7 @@ public abstract class BaseCharmExtractor {
             if (scope.isEmpty() || scope.equalsIgnoreCase("charms")) {
                 return Map.of("type", "countFromSingleAbility", "count", count);
             }
-            if (scope.toLowerCase().contains("that reflect")) {
+            if (scope.toLowerCase(Locale.ROOT).contains("that reflect")) {
                 return Map.of(
                         "type",
                         "countMatchingPredicate",
@@ -931,7 +932,8 @@ public abstract class BaseCharmExtractor {
 
         for (Map.Entry<String, List<Map<String, Object>>> entry : charmsByAbility.entrySet()) {
             if (entry.getValue().isEmpty()) continue;
-            String filename = entry.getKey().toLowerCase().replace(" ", "-") + suffix + ".json";
+            String filename =
+                    entry.getKey().toLowerCase(Locale.ROOT).replace(" ", "-") + suffix + ".json";
             Path filePath = outDir.resolve(filename);
             try (Writer writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
                 Map<String, Object> wrapper = new LinkedHashMap<>();

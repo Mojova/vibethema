@@ -71,6 +71,8 @@ public class PathService {
         }
         try (java.util.stream.Stream<Path> paths = java.nio.file.Files.list(sourcesPath)) {
             return paths.filter(java.nio.file.Files::isDirectory)
+                    .filter(path ->
+                            !path.getFileName().toString().equals(SourceInstaller.WORK_DIRECTORY))
                     .sorted(Comparator.comparing(path -> path.getFileName().toString()))
                     .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         } catch (IOException e) {
