@@ -1,11 +1,15 @@
 package com.vibethema.model.mystic;
 
 import com.vibethema.model.*;
+import java.util.EnumMap;
+import java.util.Objects;
 import java.util.function.Consumer;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.MapChangeListener;
 import javafx.collections.ObservableList;
+import javafx.collections.ObservableMap;
 
 public class MysticModel {
     private final ObservableList<PurchasedCharm> unlockedCharms =
@@ -16,8 +20,16 @@ public class MysticModel {
     private final ObservableList<Spell> spells =
             FXCollections.observableArrayList(s ->
                     new javafx.beans.Observable[] {
-                        s.nameProperty(), s.descriptionProperty(), s.circleProperty()
+                        s.idProperty(),
+                        s.nameProperty(),
+                        s.descriptionProperty(),
+                        s.circleProperty()
                     });
+
+    private final ObservableMap<Spell.Circle, String> controlSpells =
+            FXCollections.observableMap(new EnumMap<>(Spell.Circle.class));
+    private final ObservableMap<Spell.Circle, String> readOnlyControlSpells =
+            FXCollections.unmodifiableObservableMap(controlSpells);
 
     private final BooleanProperty terrestrialSorceryAvailable = new SimpleBooleanProperty(false);
     private final BooleanProperty celestialSorceryAvailable = new SimpleBooleanProperty(false);
@@ -28,6 +40,7 @@ public class MysticModel {
 
     public MysticModel(Consumer<Void> dirtyListener, Runnable statUpdateTrigger) {
         this.dirtyListener = dirtyListener;
+        controlSpells.addListener((MapChangeListener<Spell.Circle, String>) c -> markDirty());
 
         unlockedCharms.addListener(
                 (javafx.collections.ListChangeListener<? super PurchasedCharm>)
@@ -55,6 +68,10 @@ public class MysticModel {
         spells.addListener(
                 (javafx.collections.ListChangeListener<? super Spell>)
                         c -> {
+                            controlSpells
+                                    .entrySet()
+                                    .removeIf(
+                                            entry -> !knowsSpell(entry.getKey(), entry.getValue()));
                             markDirty();
                             while (c.next()) {
                                 if (c.wasAdded()) {
@@ -108,6 +125,31 @@ public class MysticModel {
 
     public ObservableList<Spell> getSpells() {
         return spells;
+    }
+
+    public ObservableMap<Spell.Circle, String> getControlSpells() {
+        return readOnlyControlSpells;
+    }
+
+    public void setControlSpell(Spell spell) {
+        var circle = Spell.Circle.fromString(spell.getCircle());
+        if (circle != null && spell.getId() != null && spells.contains(spell)) {
+            controlSpells.put(circle, spell.getId());
+        }
+    }
+
+    private boolean knowsSpell(Spell.Circle circle, String id) {
+        return spells.stream()
+                .anyMatch(spell ->
+                        circle == Spell.Circle.fromString(spell.getCircle())
+                                && id.equals(spell.getId()));
+    }
+
+    public boolean isControlSpell(Spell spell) {
+        var circle = Spell.Circle.fromString(spell.getCircle());
+        return circle != null
+                && spell.getId() != null
+                && Objects.equals(controlSpells.get(circle), spell.getId());
     }
 
     public BooleanProperty terrestrialSorceryAvailableProperty() {

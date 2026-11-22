@@ -17,10 +17,29 @@ public class Intimacy {
         DEFINING
     }
 
+    public enum Polarity {
+        UNSPECIFIED("Unspecified"),
+        POSITIVE("Positive"),
+        NEGATIVE("Negative");
+
+        private final String label;
+
+        Polarity(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     private final String id;
     private final StringProperty name = new SimpleStringProperty("");
     private final ObjectProperty<Type> type = new SimpleObjectProperty<>(Type.TIE);
     private final ObjectProperty<Intensity> intensity = new SimpleObjectProperty<>(Intensity.MINOR);
+    private final ObjectProperty<Polarity> polarity =
+            new SimpleObjectProperty<>(Polarity.UNSPECIFIED);
     private final StringProperty description = new SimpleStringProperty("");
 
     public Intimacy(String id, String name, Type type, Intensity intensity) {
@@ -68,6 +87,18 @@ public class Intimacy {
 
     public void setIntensity(Intensity intensity) {
         this.intensity.set(intensity);
+    }
+
+    public ObjectProperty<Polarity> polarityProperty() {
+        return polarity;
+    }
+
+    public Polarity getPolarity() {
+        return polarity.get();
+    }
+
+    public void setPolarity(Polarity polarity) {
+        this.polarity.set(polarity == null ? Polarity.UNSPECIFIED : polarity);
     }
 
     public StringProperty descriptionProperty() {

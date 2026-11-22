@@ -1,14 +1,19 @@
 package com.vibethema.model.equipment;
 
 import java.util.function.Consumer;
+import javafx.beans.Observable;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 public class EquipmentModel {
     private final ObservableList<Weapon> weapons = FXCollections.observableArrayList();
-    private final ObservableList<Armor> armors = FXCollections.observableArrayList();
+    private final ObservableList<Armor> armors =
+            FXCollections.observableArrayList(
+                    armor -> new Observable[] {armor.soakProperty(), armor.hardnessProperty()});
     private final ObservableList<Hearthstone> hearthstones = FXCollections.observableArrayList();
     private final ObservableList<OtherEquipment> otherEquipment =
             FXCollections.observableArrayList();
@@ -24,24 +29,30 @@ public class EquipmentModel {
         this.dirtyListener = dirtyListener;
         this.statUpdateTrigger = statUpdateTrigger;
 
-        armors.addListener((javafx.collections.ListChangeListener.Change<? extends Armor> c) -> {
-            while (c.next()) {
-                if (c.wasAdded()) {
-                    for (Armor a : c.getAddedSubList()) {
-                        a.equippedProperty()
-                                .addListener((obs, old, nv) -> {
-                                    if (nv && !isImporting) {
-                                        for (Armor other : armors) {
-                                            if (other != a) other.setEquipped(false);
-                                        }
-                                    }
-                                    updateArmorStats();
-                                });
+        ChangeListener<Boolean> equippedListener =
+                (property, oldValue, equipped) -> {
+                    if (equipped && !isImporting) {
+                        for (Armor armor : armors) {
+                            if (armor.equippedProperty() != property) armor.setEquipped(false);
+                        }
                     }
-                }
-            }
-            updateArmorStats();
-        });
+                    updateArmorStats();
+                };
+        armors.addListener(
+                (ListChangeListener<Armor>)
+                        c -> {
+                            while (c.next()) {
+                                c.getRemoved()
+                                        .forEach(armor ->
+                                                armor.equippedProperty()
+                                                        .removeListener(equippedListener));
+                                c.getAddedSubList()
+                                        .forEach(armor ->
+                                                armor.equippedProperty()
+                                                        .addListener(equippedListener));
+                            }
+                            updateArmorStats();
+                        });
 
         weapons.addListener(
                 (javafx.collections.ListChangeListener<? super Weapon>)

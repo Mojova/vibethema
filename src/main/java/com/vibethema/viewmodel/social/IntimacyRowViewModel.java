@@ -28,6 +28,10 @@ public class IntimacyRowViewModel {
         return model.intensityProperty();
     }
 
+    public ObjectProperty<Intimacy.Polarity> polarityProperty() {
+        return model.polarityProperty();
+    }
+
     public StringProperty descriptionProperty() {
         return model.descriptionProperty();
     }

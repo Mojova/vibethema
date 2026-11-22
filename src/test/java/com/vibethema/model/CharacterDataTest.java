@@ -6,6 +6,7 @@ import com.vibethema.model.combat.*;
 import com.vibethema.model.equipment.*;
 import com.vibethema.model.mystic.PurchasedCharm;
 import com.vibethema.model.traits.*;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -15,6 +16,38 @@ public class CharacterDataTest {
     @BeforeEach
     void setUp() {
         data = new CharacterData();
+    }
+
+    @Test
+    void totalSoakTracksEquippedArmorAndStamina() {
+        data.getAttribute(Attribute.STAMINA).set(3);
+        var mail = new Armor("Mail");
+        var plate = new Armor("Artifact plate");
+        plate.setType(Armor.ArmorType.ARTIFACT);
+        data.getArmors().addAll(mail, plate);
+        assertEquals(3, data.totalSoakProperty().get());
+
+        mail.setEquipped(true);
+        assertEquals(8, data.totalSoakProperty().get());
+
+        plate.setEquipped(true);
+        assertFalse(mail.isEquipped());
+        assertEquals(11, data.totalSoakProperty().get());
+
+        plate.setStatOverrides(Map.of(Armor.Stat.SOAK, 10, Armor.Stat.HARDNESS, 9));
+        assertEquals(13, data.totalSoakProperty().get());
+        assertEquals(9, data.totalHardnessProperty().get());
+
+        data.getAttribute(Attribute.STAMINA).set(4);
+        assertEquals(14, data.totalSoakProperty().get());
+
+        plate.setEquipped(false);
+        assertEquals(4, data.totalSoakProperty().get());
+        assertEquals(0, data.totalHardnessProperty().get());
+
+        mail.setEquipped(true);
+        data.getArmors().remove(mail);
+        assertEquals(4, data.totalSoakProperty().get());
     }
 
     @Test

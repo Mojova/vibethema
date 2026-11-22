@@ -3,6 +3,8 @@ package com.vibethema.model.logic;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.vibethema.model.*;
+import com.vibethema.model.equipment.OtherEquipment;
+import com.vibethema.model.equipment.Weapon;
 import com.vibethema.model.mystic.*;
 import com.vibethema.model.social.Intimacy;
 import com.vibethema.model.traits.*;
@@ -38,14 +40,15 @@ class CreationValidatorTest {
                         "supernal",
                         "attribute_priorities",
                         "ability_pool",
-                        "merit_pool",
                         "specialty_pool",
                         "charm_pool",
                         "bonus_points",
                         "limit_trigger",
                         "intimacies",
                         "defining_intimacy",
-                        "major_intimacy")) assertTrue(has(data, code), code);
+                        "major_intimacy",
+                        "positive_intimacy",
+                        "negative_intimacy")) assertTrue(has(data, code), code);
     }
 
     @Test
@@ -155,14 +158,13 @@ class CreationValidatorTest {
     }
 
     @Test
-    void blankAndOutOfRangeCustomMeritsCannotFillThePool() {
+    void blankAndOutOfRangeCustomMeritsAreRejected() {
         CharacterData data = CreationTestCharacters.ready();
         data.getMerits().clear();
         data.getMerits().add(new Merit("blank", " ", 10));
         var result = CreationValidator.validate(data);
         assertTrue(result.issues().stream().anyMatch(i -> i.code().equals("merit_name")));
         assertTrue(result.issues().stream().anyMatch(i -> i.code().equals("merit_rating")));
-        assertTrue(result.issues().stream().anyMatch(i -> i.code().equals("merit_pool")));
         var issue =
                 result.issues().stream()
                         .filter(i -> i.code().equals("merit_name"))
@@ -250,8 +252,130 @@ class CreationValidatorTest {
                                         .toString(),
                                 "Martial Artist",
                                 4));
+        assertFalse(MeritRules.hasMartialArtist(data));
+        assertTrue(has(data, "merit_prerequisite"));
+        data.getAbility(Ability.BRAWL).set(1);
         assertTrue(MeritRules.hasMartialArtist(data));
         data.getMerits().getLast().setRating(3);
         assertFalse(MeritRules.hasMartialArtist(data));
+    }
+
+    @Test
+    void acceptsSpendingFewerThanTenFreeMeritDots() {
+        CharacterData data = CreationTestCharacters.ready();
+        data.getMerits().clear();
+        data.willpowerProperty().set(10);
+        data.getAbility(Ability.ARCHERY).set(5);
+        data.getAbility(Ability.BRAWL).set(5);
+        data.getSpecialties().add(new Specialty("Craftsmanship appraisal", "Melee"));
+        assertTrue(
+                CreationValidator.validate(data).isReady(),
+                CreationValidator.validate(data).describe());
+
+        CharacterData restored = new CharacterData();
+        restored.importState(data.exportState(), null);
+        assertTrue(restored.getMerits().isEmpty());
+        assertTrue(CreationValidator.validate(restored).isReady());
+    }
+
+    @Test
+    void unratedSpecialtyDoesNotCountAndBecomesValidAfterRatingIsRaised() {
+        CharacterData data = CreationTestCharacters.ready();
+        var specialty = data.getSpecialties().getFirst();
+        specialty.setAbility("Sail");
+        assertEquals(0, data.getAbility(Ability.SAIL).get());
+        assertTrue(has(data, "specialty_ability"));
+        assertEquals(3, CreationRuleEngine.calculateStatus(data).specialtiesSpent);
+        data.getAbility(Ability.SAIL).set(1);
+        assertFalse(has(data, "specialty_ability"));
+        assertEquals(4, CreationRuleEngine.calculateStatus(data).specialtiesSpent);
+    }
+
+    @Test
+    void namedIntimaciesMustIncludeBothPolarities() {
+        CharacterData data = CreationTestCharacters.ready();
+        data.getIntimacies().getFirst().setPolarity(Intimacy.Polarity.UNSPECIFIED);
+        assertTrue(has(data, "positive_intimacy"));
+        assertFalse(has(data, "negative_intimacy"));
+        data.getIntimacies().getFirst().setPolarity(Intimacy.Polarity.POSITIVE);
+        assertTrue(CreationValidator.validate(data).isReady());
+    }
+
+    @Test
+    void checksAlternativeMeritPrerequisitesFromTheCatalog() {
+        CharacterData data = CreationTestCharacters.ready();
+        var catalog = new HashMap<String, Charm>();
+        CreationTestCharacters.definitions().forEach(charm -> catalog.put(charm.getId(), charm));
+        var definition = new MeritReference();
+        definition.setId("boundless");
+        definition.setRatings(List.of(2));
+        definition.setPrerequisites("Stamina or Resistance •••");
+        var merits = Map.of(definition.getId(), definition);
+        data.getMerits().add(new Merit("new", definition.getId(), "Boundless Endurance", 2));
+        data.getAttribute(Attribute.STAMINA).set(2);
+        data.getAbility(Ability.RESISTANCE).set(2);
+        assertTrue(
+                CreationValidator.validate(data, catalog::get, merits::get).issues().stream()
+                        .anyMatch(i -> i.code().equals("merit_prerequisite")));
+        data.getAbility(Ability.RESISTANCE).set(3);
+        assertFalse(
+                CreationValidator.validate(data, catalog::get, merits::get).issues().stream()
+                        .anyMatch(i -> i.code().equals("merit_prerequisite")));
+    }
+
+    @Test
+    void initiatingSorceryRequiresARitualAndAnExplicitTerrestrialControlSpell() {
+        CharacterData data = CreationTestCharacters.ready();
+        data.getUnlockedCharms().removeLast();
+        data.addCharm(
+                new PurchasedCharm("sorcery", SystemData.TERRESTRIAL_CIRCLE_SORCERY, "Occult"));
+        assertTrue(has(data, "shaping_ritual"));
+        assertTrue(has(data, "control_spell"));
+
+        var ritual = new ShapingRitual("", "");
+        data.getShapingRituals().add(ritual);
+        assertTrue(has(data, "shaping_ritual"));
+        ritual.setName("Pact with a spirit");
+
+        var spell = new Spell("Flight", Spell.Circle.TERRESTRIAL);
+        data.getSpells().add(spell);
+        assertTrue(has(data, "control_spell"));
+        data.setControlSpell(spell);
+        assertTrue(
+                CreationValidator.validate(data).isReady(),
+                CreationValidator.validate(data).describe());
+
+        data.getSpells().remove(spell);
+        assertTrue(data.getControlSpells().isEmpty());
+        assertTrue(has(data, "control_spell"));
+    }
+
+    @Test
+    void eachArtifactRequiresItsOwnMeritWithEnoughDots() {
+        CharacterData data = new CharacterData();
+        var template = new Weapon.WeaponData();
+        template.name = "Named blade";
+        template.type = Weapon.WeaponType.ARTIFACT;
+        template.range = Weapon.WeaponRange.CLOSE;
+        template.category = Weapon.WeaponCategory.MEDIUM;
+        template.artifactRating = 4;
+        data.getWeapons().add(Weapon.fromData(template));
+        var minor = new OtherEquipment("Minor wonder", "");
+        minor.setArtifact(true);
+        data.getOtherEquipment().add(minor);
+
+        var firstMerit = new Merit("first", MeritRules.ARTIFACT_ID, "Artifact", 3);
+        data.getMerits().add(firstMerit);
+        var issues =
+                CreationValidator.validate(data).issues().stream()
+                        .filter(issue -> issue.code().equals("artifact_merit"))
+                        .toList();
+        assertEquals(1, issues.size());
+        assertTrue(issues.getFirst().message().contains("Named blade"));
+
+        firstMerit.setRating(4);
+        assertTrue(has(data, "artifact_merit"));
+        data.getMerits().add(new Merit("second", MeritRules.ARTIFACT_ID, "Artifact", 2));
+        assertFalse(has(data, "artifact_merit"));
     }
 }

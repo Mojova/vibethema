@@ -1,6 +1,9 @@
 package com.vibethema.model.logic;
 
 import com.vibethema.model.*;
+import com.vibethema.model.equipment.Armor;
+import com.vibethema.model.equipment.OtherEquipment;
+import com.vibethema.model.equipment.Weapon;
 import com.vibethema.model.mystic.*;
 import com.vibethema.model.social.Intimacy;
 import com.vibethema.model.traits.*;
@@ -26,8 +29,12 @@ public final class CreationValidator {
 
     private static Location defaultLocation(String code) {
         return switch (code) {
-            case "merit_pool", "martial_artist" -> new Location("Merits", "merits_add");
-            case "intimacies", "defining_intimacy", "major_intimacy" ->
+            case "martial_artist", "artifact_merit" -> new Location("Merits", "merits_add");
+            case "intimacies",
+                    "defining_intimacy",
+                    "major_intimacy",
+                    "positive_intimacy",
+                    "negative_intimacy" ->
                     new Location("Intimacies", "intimacies_add");
             case "caste" -> new Location("Stats", "info_caste");
             case "supernal" -> new Location("Stats", "info_supernal");
@@ -37,6 +44,8 @@ public final class CreationValidator {
             case "specialty_pool" -> new Location("Stats", "stats_specialties");
             case "sorcery" -> new Location("Solar Charms", "charms_filter", "Occult");
             case "spell_circle" -> new Location("Sorcery", "sorcery_content");
+            case "shaping_ritual" -> new Location("Sorcery", "sorcery_rituals");
+            case "control_spell" -> new Location("Sorcery", "sorcery_spells");
             case "charm_pool", "charm_definition" -> new Location("Solar Charms", "charms_filter");
             case "ability_pool", "caste_abilities", "favored_abilities" ->
                     new Location("Stats", "stats_abilities");
@@ -62,7 +71,7 @@ public final class CreationValidator {
 
     /** Validates character-owned state, without requiring access to an imported catalog. */
     public static Result validate(CharacterData data) {
-        return validate(data, CreationRuleEngine.calculateStatus(data));
+        return validate(data, CreationRuleEngine.calculateAllocations(data));
     }
 
     /** Also rechecks every purchase against the current catalog, including missing definitions. */
@@ -169,15 +178,31 @@ public final class CreationValidator {
         // Only dots at ratings 1-3 may use the free Ability pool.
         requirePool(issues, "ability_pool", "free Ability dots", status.abilityDots, 28);
         validateMerits(data, null, issues);
+        validateArtifactMerits(data, issues);
         if (data.getMartialArtsStyles().stream().anyMatch(style -> style.getRating() > 0)
                 && !MeritRules.hasMartialArtist(data)) {
             issues.add(
                     new Issue(
                             "martial_artist",
-                            "Purchase the four-dot Martial Artist Merit or remove your Martial Arts"
-                                    + " ratings."));
+                            "Meet the Brawl and Martial Artist requirements or remove your Martial"
+                                    + " Arts ratings."));
         }
-        requirePool(issues, "specialty_pool", "Specialties", status.specialtiesSpent, 4);
+        for (Specialty specialty : data.getSpecialties()) {
+            if (!isValidSpecialty(data, specialty)) {
+                String message =
+                        blank(specialty.getName())
+                                ? "Give this Specialty a name or remove it."
+                                : "Assign "
+                                        + specialty.getName()
+                                        + " to an Ability rated at least one dot.";
+                issues.add(
+                        new Issue(
+                                "specialty_ability",
+                                message,
+                                new Location("Stats", "specialty_" + specialty.getId())));
+            }
+        }
+        requirePool(issues, "specialty_pool", "valid Specialties", status.specialtiesSpent, 4);
         requirePool(issues, "charm_pool", "Charms or spells", status.charmsSpent, 15);
         if (status.bonusPointsSpent != 15) {
             issues.add(
@@ -294,17 +319,38 @@ public final class CreationValidator {
             issues.add(new Issue("defining_intimacy", "Choose at least one Defining Intimacy."));
         if (intimacies.stream().noneMatch(i -> i.getIntensity() == Intimacy.Intensity.MAJOR))
             issues.add(new Issue("major_intimacy", "Choose at least one Major Intimacy."));
-        if (!data.getSpells().isEmpty()
-                && !data.hasCharmByName(SystemData.TERRESTRIAL_CIRCLE_SORCERY))
+        if (intimacies.stream().noneMatch(i -> i.getPolarity() == Intimacy.Polarity.POSITIVE))
+            issues.add(new Issue("positive_intimacy", "Mark at least one Intimacy as Positive."));
+        if (intimacies.stream().noneMatch(i -> i.getPolarity() == Intimacy.Polarity.NEGATIVE))
+            issues.add(new Issue("negative_intimacy", "Mark at least one Intimacy as Negative."));
+        validateSorcery(data, issues);
+        return new Result(issues);
+    }
+
+    private static void validateSorcery(CharacterData data, List<Issue> issues) {
+        boolean terrestrial = SorceryRules.isInitiated(data, Spell.Circle.TERRESTRIAL);
+        if (!terrestrial && (!data.getSpells().isEmpty() || !data.getShapingRituals().isEmpty())) {
             issues.add(
                     new Issue(
                             "sorcery",
-                            "Purchase Terrestrial Circle Sorcery or remove your spells."));
+                            "Purchase Terrestrial Circle Sorcery or remove your spells and"
+                                    + " rituals."));
+        }
+        if (terrestrial) {
+            if (data.getShapingRituals().stream().noneMatch(r -> !blank(r.getName()))) {
+                issues.add(new Issue("shaping_ritual", "Choose and name a shaping ritual."));
+            }
+            if (data.getSpells().stream()
+                    .noneMatch(spell ->
+                            Spell.Circle.TERRESTRIAL == Spell.Circle.fromString(spell.getCircle())
+                                    && !blank(spell.getName())
+                                    && data.isControlSpell(spell))) {
+                issues.add(new Issue("control_spell", "Choose a Terrestrial control spell."));
+            }
+        }
         for (Spell spell : data.getSpells()) {
-            if (Spell.Circle.CELESTIAL.name().equalsIgnoreCase(spell.getCircle())
-                            && !data.hasCharmByName("Celestial Circle Sorcery")
-                    || Spell.Circle.SOLAR.name().equalsIgnoreCase(spell.getCircle())
-                            && !data.hasCharmByName("Solar Circle Sorcery")) {
+            var circle = Spell.Circle.fromString(spell.getCircle());
+            if (circle == null || !SorceryRules.isInitiated(data, circle)) {
                 issues.add(
                         new Issue(
                                 "spell_circle",
@@ -313,7 +359,6 @@ public final class CreationValidator {
                                         + "."));
             }
         }
-        return new Result(issues);
     }
 
     private static Location charmLocation(Charm charm, CharacterData data) {
@@ -328,14 +373,11 @@ public final class CreationValidator {
 
     private static void validateMerits(
             CharacterData data, Function<String, MeritReference> lookup, List<Issue> issues) {
-        int validDots = 0;
         for (Merit merit : data.getMerits()) {
             Location location = new Location("Merits", "merit_" + merit.getId());
-            boolean valid = true;
             if (blank(merit.getName())) {
                 issues.add(
                         new Issue("merit_name", "Give this Merit a name or remove it.", location));
-                valid = false;
             }
             boolean custom = blank(merit.getDefinitionId());
             MeritReference definition =
@@ -346,7 +388,6 @@ public final class CreationValidator {
                                 "merit_definition",
                                 "Restore the definition for " + merit.getName() + " or remove it.",
                                 location));
-                valid = false;
             }
             if (definition != null
                     && definition.getRatings() != null
@@ -360,7 +401,6 @@ public final class CreationValidator {
                                             + definition.getRatings()
                                             + ".",
                                     location));
-                    valid = false;
                 }
             } else if (merit.getRating() < (custom ? 1 : 0) || merit.getRating() > 5) {
                 issues.add(
@@ -368,11 +408,69 @@ public final class CreationValidator {
                                 "merit_rating",
                                 merit.getName() + " must be rated " + (custom ? "1" : "0") + "-5.",
                                 location));
-                valid = false;
             }
-            if (valid) validDots += merit.getRating();
+            String prerequisite =
+                    MeritRules.isMartialArtist(merit)
+                            ? "Brawl •"
+                            : definition == null ? null : definition.getPrerequisites();
+            if (!MeritRules.meetsTraitPrerequisite(data, prerequisite)) {
+                issues.add(
+                        new Issue(
+                                "merit_prerequisite",
+                                merit.getName() + " requires " + prerequisite + ".",
+                                location));
+            }
         }
-        requirePool(issues, "merit_pool", "valid Merit dots", validDots, 10);
+    }
+
+    static boolean isValidSpecialty(CharacterData data, Specialty specialty) {
+        return !blank(specialty.getName())
+                && MeritRules.abilityRating(data, specialty.getAbility()) > 0;
+    }
+
+    private record ArtifactRequirement(String name, int rating) {}
+
+    private static void validateArtifactMerits(CharacterData data, List<Issue> issues) {
+        List<ArtifactRequirement> artifacts = new ArrayList<>();
+        data.getWeapons().stream()
+                .filter(w -> w.getType() == Weapon.WeaponType.ARTIFACT)
+                .forEach(w ->
+                        artifacts.add(new ArtifactRequirement(w.getName(), w.getArtifactRating())));
+        data.getArmors().stream()
+                .filter(a -> a.getType() == Armor.ArmorType.ARTIFACT)
+                .forEach(a ->
+                        artifacts.add(new ArtifactRequirement(a.getName(), a.getArtifactRating())));
+        data.getOtherEquipment().stream()
+                .filter(OtherEquipment::isArtifact)
+                .forEach(item -> artifacts.add(new ArtifactRequirement(item.getName(), 2)));
+
+        // Match the highest requirements first so a Merit can cover only one artifact.
+        artifacts.sort(Comparator.comparingInt(ArtifactRequirement::rating).reversed());
+        var meritRatings =
+                new ArrayDeque<>(
+                        data.getMerits().stream()
+                                .filter(MeritRules::isArtifact)
+                                .filter(m ->
+                                        !blank(m.getName())
+                                                && m.getRating() >= 2
+                                                && m.getRating() <= 5)
+                                .map(Merit::getRating)
+                                .sorted(Comparator.reverseOrder())
+                                .toList());
+        for (var artifact : artifacts) {
+            if (!meritRatings.isEmpty() && meritRatings.getFirst() >= artifact.rating()) {
+                meritRatings.removeFirst();
+            } else {
+                issues.add(
+                        new Issue(
+                                "artifact_merit",
+                                artifact.name()
+                                        + " needs its own Artifact Merit"
+                                        + " rated "
+                                        + artifact.rating()
+                                        + " or higher."));
+            }
+        }
     }
 
     private static void requirePool(

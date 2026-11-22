@@ -146,8 +146,8 @@ public class CoreArtifactExtractor {
         return new Artifact(
                 category,
                 armor
-                        ? armor(id, sourceId, name, form, description)
-                        : weapon(id, sourceId, name, form, description),
+                        ? armor(id, sourceId, name, form, rating, description)
+                        : weapon(id, sourceId, name, form, rating, description),
                 tree);
     }
 
@@ -213,12 +213,13 @@ public class CoreArtifactExtractor {
     }
 
     private static Armor.ArmorData armor(
-            String id, String source, String name, String form, String description) {
+            String id, String source, String name, String form, int rating, String description) {
         var data = new Armor.ArmorData();
         data.id = id;
         data.sourceId = source;
         data.name = name;
         data.description = description;
+        data.artifactRating = rating;
         data.type = Armor.ArmorType.ARTIFACT;
         data.weight =
                 form.endsWith("Heavy Plate")
@@ -231,13 +232,14 @@ public class CoreArtifactExtractor {
     }
 
     private static Weapon.WeaponData weapon(
-            String id, String source, String name, String form, String description)
+            String id, String source, String name, String form, int rating, String description)
             throws IOException {
         var data = new Weapon.WeaponData();
         data.id = id;
         data.sourceId = source;
         data.name = name;
         data.description = description;
+        data.artifactRating = rating;
         data.type = Weapon.WeaponType.ARTIFACT;
         data.range = Weapon.WeaponRange.CLOSE;
         data.category = Weapon.WeaponCategory.MEDIUM;

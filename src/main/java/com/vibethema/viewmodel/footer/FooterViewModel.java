@@ -103,10 +103,15 @@ public class FooterViewModel implements ViewModel {
                                 m.favoredProperty()));
         data.getXpAwards().addListener(listUpdater);
         data.getSpells().addListener(listUpdater);
+        data.getShapingRituals().addListener(listUpdater);
+        data.getControlSpells()
+                .addListener((javafx.beans.InvalidationListener) ignored -> update());
         data.getIntimacies().addListener(listUpdater);
-        data.getWeapons().addListener(listUpdater);
-        data.getArmors().addListener(listUpdater);
-        data.getOtherEquipment().addListener(listUpdater);
+        observeItems(data.getWeapons(), w -> java.util.List.of(w.typeProperty(), w.nameProperty()));
+        observeItems(data.getArmors(), a -> java.util.List.of(a.typeProperty(), a.nameProperty()));
+        observeItems(
+                data.getOtherEquipment(),
+                o -> java.util.List.of(o.artifactProperty(), o.nameProperty()));
     }
 
     /** Attach to item edits and detach when items leave the character (including undo/load). */
@@ -178,10 +183,7 @@ public class FooterViewModel implements ViewModel {
                         ? "Creation checklist: ready"
                         : "Creation checklist: " + result.issues().size() + " remaining");
         validationText.set(
-                (result.isReady() ? "All automatic creation checks passed." : result.describe())
-                        + "\n"
-                        + "Review your Intimacies with your Storyteller: include at least one"
-                        + " positive and one negative Intimacy.");
+                result.isReady() ? "All automatic creation checks passed." : result.describe());
         finalizeTooltip.set(
                 result.isReady()
                         ? "All automatic checks passed. Click to finalize."

@@ -150,4 +150,44 @@ public class FooterViewModelTest {
                 viewModel.getValidationIssues().stream()
                         .anyMatch(i -> i.code().equals("martial_artist")));
     }
+
+    @Test
+    void sorceryChoicesAndIntimacyPolarityRefreshChecklistImmediately() {
+        data = com.vibethema.model.logic.CreationTestCharacters.ready();
+        viewModel = new FooterViewModel(data, () -> {});
+        var sorcery = new com.vibethema.viewmodel.SorceryViewModel(data, null);
+        var first =
+                new com.vibethema.model.mystic.Spell(
+                        "Flight", com.vibethema.model.mystic.Spell.Circle.TERRESTRIAL);
+        var second =
+                new com.vibethema.model.mystic.Spell(
+                        "Flame", com.vibethema.model.mystic.Spell.Circle.TERRESTRIAL);
+
+        assertFalse(sorcery.addSpell(first));
+        data.getUnlockedCharms().removeLast();
+        data.addCharm(
+                new com.vibethema.model.mystic.PurchasedCharm(
+                        "sorcery", SystemData.TERRESTRIAL_CIRCLE_SORCERY, "Occult"));
+        assertTrue(viewModel.finalizeDisabledProperty().get());
+
+        sorcery.addShapingRitual();
+        assertTrue(sorcery.addSpell(first));
+        assertTrue(data.isControlSpell(first));
+        assertTrue(viewModel.validationTextProperty().get().contains("shaping ritual"));
+
+        sorcery.getShapingRituals().getFirst().setName("Pact");
+        assertFalse(viewModel.finalizeDisabledProperty().get());
+        assertTrue(sorcery.addSpell(second));
+        sorcery.setControlSpell(second);
+        assertTrue(data.isControlSpell(second));
+        assertFalse(data.isControlSpell(first));
+        sorcery.removeSpell(first);
+        assertFalse(viewModel.finalizeDisabledProperty().get());
+
+        data.getIntimacies()
+                .getFirst()
+                .setPolarity(com.vibethema.model.social.Intimacy.Polarity.UNSPECIFIED);
+        assertTrue(viewModel.finalizeDisabledProperty().get());
+        assertTrue(viewModel.validationTextProperty().get().contains("as Positive"));
+    }
 }

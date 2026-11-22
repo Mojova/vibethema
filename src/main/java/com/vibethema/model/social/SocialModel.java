@@ -8,7 +8,11 @@ public class SocialModel {
     private final ObservableList<Intimacy> intimacies =
             FXCollections.observableArrayList(i ->
                     new javafx.beans.Observable[] {
-                        i.nameProperty(), i.intensityProperty(), i.descriptionProperty()
+                        i.nameProperty(),
+                        i.typeProperty(),
+                        i.intensityProperty(),
+                        i.polarityProperty(),
+                        i.descriptionProperty()
                     });
 
     private final Consumer<Void> dirtyListener;

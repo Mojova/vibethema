@@ -23,7 +23,13 @@ public class Armor {
     }
 
     private String description = "";
+    private Integer artifactRating;
+
     private final Map<Stat, Integer> statOverrides = new EnumMap<>(Stat.class);
+
+    public int getArtifactRating() {
+        return artifactRating == null ? 3 : artifactRating;
+    }
 
     public String getDescription() {
         return description;
@@ -287,6 +293,7 @@ public class Armor {
         public String instanceId;
         public String name;
         public String description;
+        public Integer artifactRating;
         public Map<Stat, Integer> statOverrides;
         public ArmorType type;
         public ArmorWeight weight;
@@ -301,6 +308,7 @@ public class Armor {
                     && java.util.Objects.equals(instanceId, that.instanceId)
                     && java.util.Objects.equals(name, that.name)
                     && java.util.Objects.equals(description, that.description)
+                    && java.util.Objects.equals(artifactRating, that.artifactRating)
                     && java.util.Objects.equals(statOverrides, that.statOverrides)
                     && java.util.Objects.equals(type, that.type)
                     && java.util.Objects.equals(weight, that.weight)
@@ -310,7 +318,16 @@ public class Armor {
         @Override
         public int hashCode() {
             return java.util.Objects.hash(
-                    id, sourceId, instanceId, name, description, statOverrides, type, weight, tags);
+                    id,
+                    sourceId,
+                    instanceId,
+                    name,
+                    description,
+                    artifactRating,
+                    statOverrides,
+                    type,
+                    weight,
+                    tags);
         }
     }
 
@@ -321,6 +338,7 @@ public class Armor {
         data.instanceId = getInstanceId();
         data.name = getName();
         data.description = description.isEmpty() ? null : description;
+        data.artifactRating = artifactRating;
         data.statOverrides = statOverrides.isEmpty() ? null : getStatOverrides();
         data.type = getType();
         data.weight = getWeight();
@@ -333,6 +351,8 @@ public class Armor {
         Armor a = new Armor(data.id, data.instanceId, data.name, data.type, data.weight);
         a.setSourceId(data.sourceId);
         a.setDescription(data.description);
+        a.artifactRating =
+                ArtifactRating.fromData(data.artifactRating, data.sourceId, data.description);
         a.setStatOverrides(data.statOverrides);
         a.getTags().setAll(data.tags != null ? data.tags : java.util.Collections.emptyList());
         return a;

@@ -44,6 +44,7 @@ public class CombatStatsModel {
         this.traitModel = traitModel;
         this.equipmentModel = equipmentModel;
         this.mysticModel = mysticModel;
+        totalSoak.bind(naturalSoak.add(equipmentModel.armorSoakProperty()));
     }
 
     public void updateAll() {
@@ -53,9 +54,7 @@ public class CombatStatsModel {
     }
 
     public void updateCombatStats() {
-        int stamina = traitModel.getAttribute(Attribute.STAMINA).get();
-        naturalSoak.set(stamina);
-        totalSoak.set(stamina + equipmentModel.armorSoakProperty().get());
+        naturalSoak.set(traitModel.getAttribute(Attribute.STAMINA).get());
     }
 
     public void updateDerivedStats() {
@@ -89,11 +88,7 @@ public class CombatStatsModel {
     }
 
     private boolean hasSpecialtyFor(Ability ability) {
-        return traitModel.getSpecialties().stream()
-                .anyMatch(s ->
-                        ability.getDisplayName().equals(s.getAbility())
-                                && s.getName() != null
-                                && !s.getName().trim().isEmpty());
+        return traitModel.getSpecialties().stream().anyMatch(s -> s.isNamedForAbility(ability));
     }
 
     public void updateMotesAndHealth() {

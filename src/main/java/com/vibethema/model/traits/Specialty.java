@@ -50,4 +50,11 @@ public class Specialty {
     public void setAbility(String ability) {
         this.ability.set(ability);
     }
+
+    public boolean isNamedForAbility(Ability ability) {
+        String name = getName();
+        return ability.getDisplayName().equals(getAbility())
+                && name != null
+                && !name.trim().isEmpty();
+    }
 }

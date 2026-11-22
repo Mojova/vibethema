@@ -137,7 +137,7 @@ public class MartialArtsTab extends VBox implements JavaView<MartialArtsViewMode
 
         // Main layout vs Warning
         Label warningLabel =
-                new Label("Purchase Martial Artist merit to enable Martial Arts styles.");
+                new Label("Martial Arts requires Brawl 1 and the four-dot Martial Artist Merit.");
         warningLabel.getStyleClass().add("problematic-warning");
         warningLabel.setMaxWidth(Double.MAX_VALUE);
         warningLabel.setAlignment(Pos.CENTER);

@@ -21,17 +21,18 @@ The model is organized into logical, functional sub-packages. `CharacterData` se
 **Key Concepts:**
 - **`CharacterData`**: The "Source of Truth". Uses composition to delegate to sub-models.
 - **`CharacterMode`**: Distinguishes between `CREATION` (BP-based) and `EXPERIENCED` (XP-based) states. This affects UI constraints and field locking.
-- **Creation validation**: `CreationValidator` returns immutable, coded issues. It validates free pools,
-  per-category Attribute allocations, identity choices, Favored minimums, rating bounds, starting Intimacies,
-  Limit Trigger, and sorcery access. The catalog-aware overload also resolves and rechecks purchased Charms and Merit ratings. Blank or
-  invalid Merits do not fill the free pool. `MeritRules` accepts current and legacy Martial Artist definition
-  IDs at four dots; access is rechecked after rating edits, loading, and refunds. `CharmPurchaseRules`
-  supplies eligibility and repeat limits to the validator, sidebar actions, and keyboard purchase actions.
-  `MainViewModel` uses it before opening and accepting finalization; the footer uses the same result for its
-  expandable checklist and button state. Each issue carries a navigation location; checklist links load
-  the destination tab and pulse its control. Charm links select the tree, clear search/eligibility filters,
-  and reveal the purchased Charm; artifact selections resolve to an Evocation tree by definition ID. Positive/negative Intimacy intent remains a manual review reminder.
-  `CreationRuleEngine.CreationStatus.isReadyToFinalize` uses the character-state checks without catalog access.
+- **Creation validation**: `CreationValidator` returns immutable, coded issues. It validates the free pools,
+  identity choices, Favored minimums, valid Specialties, both Intimacy polarities, the Limit Trigger, and
+  Terrestrial initiation choices. Merit allocation allows up to ten free dots. The catalog-aware overload
+  also checks Merit ratings and rated trait prerequisites, and rechecks purchased Charm definitions,
+  eligibility, and repeat limits. Martial Arts requires Brawl 1 and the four-dot Martial Artist Merit.
+  Artifact validation reserves one sufficient Artifact Merit per owned artifact. Named Core Book
+  artifacts carry their imported rating, and Evocations purchased with bonus points cost four BP.
+  `MainViewModel` uses the validator before opening and accepting finalization, and the footer shows
+  its navigable checklist. `CreationStatus.isReadyToFinalize` uses the character-state checks.
+- **Sorcery initiation**: The character's chosen control spell is saved by circle and spell ID.
+  The first learned spell of an initiated circle is selected by default and can be changed in the
+  Sorcery tab. Only the control spell of an initiated circle receives the free-spell allowance.
 - **Reactive Properties**: Uses JavaFX Properties (`IntegerProperty`, etc.) for real-time UI synchronization.
 - **`CharacterSaveState`**: Central DTO for GSON serialization. Use `exportState()` and `importState()` in `CharacterData`.
 - **`CharacterFactory`**: Responsible for initializing new character data with default values.
@@ -178,9 +179,9 @@ The application must be fully accessible to screen readers (VoiceOver, NVDA).
 | :--- | :--- | :--- |
 | **Attributes** | 8+/6+/4+ distribution | Primary/Secondary: 4 BP/dot. Tertiary: 3 BP/dot. |
 | **Abilities** | 28 Free Dots | Favored/Caste: 1 BP/dot. Other: 2 BP/dot. Caps at 3 in pool. |
-| **Merits** | 10 Free Dots | Above 10: 1 BP per dot. |
+| **Merits** | Up to 10 Free Dots | Above 10: 1 BP per dot. |
 | **Specialties** | 4 Free Specialties | Above 4: 1 BP each. |
-| **Charms/Spells**| 15 Free | Favored: 4 BP. Other: 5 BP. |
+| **Charms/Spells**| 15 Free | Favored: 4 BP. Other: 5 BP. Evocations: 4 BP. |
 | **Willpower** | 5 Starting | 2 BP per dot. |
 | **Armor** | Auto-calculations | Soak/Penalty/Hardness auto-calculated from Weight and Type. |
 

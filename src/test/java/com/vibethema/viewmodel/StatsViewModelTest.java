@@ -1,8 +1,12 @@
 package com.vibethema.viewmodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vibethema.model.*;
+import com.vibethema.model.traits.Ability;
+import com.vibethema.model.traits.Attribute;
+import com.vibethema.model.traits.Specialty;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.utils.notifications.NotificationObserver;
 import java.util.concurrent.atomic.AtomicReference;
@@ -108,5 +112,77 @@ public class StatsViewModelTest {
         // Test Delete
         viewModel.deleteSpecialty(model);
         assertEquals(0, viewModel.getSpecialtyRows().size());
+    }
+
+    @Test
+    void derivedStatsShowTheAdjustedValueForTheirAbilitySpecialties() {
+        data.getAttribute(Attribute.DEXTERITY).set(3);
+        data.getAttribute(Attribute.WITS).set(3);
+        data.getAttribute(Attribute.MANIPULATION).set(2);
+        data.getAbility(Ability.DODGE).set(3);
+        data.getAbility(Ability.AWARENESS).set(3);
+        data.getAbility(Ability.INTEGRITY).set(3);
+        data.getAbility(Ability.SOCIALIZE).set(2);
+
+        assertEquals("Join Battle: 6 dice", viewModel.getJoinBattle().summaryProperty().get());
+        viewModel.addSpecialty("Unarmored", Ability.DODGE.getDisplayName());
+        viewModel.addSpecialty("Spotting Ambushes", Ability.AWARENESS.getDisplayName());
+        viewModel.addSpecialty("Resisting Threats", Ability.INTEGRITY.getDisplayName());
+        viewModel.addSpecialty("Hiding Fear", Ability.SOCIALIZE.getDisplayName());
+
+        assertEquals(
+                "Evasion: 3 · 4 with Unarmored", viewModel.getEvasion().summaryProperty().get());
+        assertEquals(
+                "Join Battle: 6 dice · 7 dice with Spotting Ambushes",
+                viewModel.getJoinBattle().summaryProperty().get());
+        assertEquals(
+                "Wits 3 + Awareness 3 = 6 dice\nWith Spotting Ambushes\n"
+                        + "Wits 3 + Awareness 3 + 1 = 7 dice",
+                viewModel.getJoinBattle().detailsProperty().get());
+        assertEquals(
+                "Resolve: 3 · 4 with Resisting Threats",
+                viewModel.getResolve().summaryProperty().get());
+        assertEquals("Guile: 2 · 3 with Hiding Fear", viewModel.getGuile().summaryProperty().get());
+    }
+
+    @Test
+    void derivedStatDetailsTrackRoundingAndSpecialtyEdits() {
+        var evasion = viewModel.getEvasion();
+        data.getAttribute(Attribute.DEXTERITY).set(3);
+        data.getAbility(Ability.DODGE).set(2);
+        Specialty unarmored = new Specialty("Unarmored", Ability.DODGE.getDisplayName());
+        Specialty againstArchers = new Specialty("Against Archers", Ability.DODGE.getDisplayName());
+        data.getSpecialties().addAll(unarmored, againstArchers);
+
+        assertEquals("Evasion: 3", evasion.summaryProperty().get());
+        assertEquals(
+                "(Dexterity 3 + Dodge 2) ÷ 2 = 3 (rounded up)\n"
+                        + "With Unarmored or Against Archers\n"
+                        + "(Dexterity 3 + Dodge 2 + 1) ÷ 2 = 3 (rounded up)",
+                evasion.detailsProperty().get());
+
+        data.getAbility(Ability.DODGE).set(3);
+        assertEquals(
+                "Evasion: 3 · 4 with Unarmored or Against Archers",
+                evasion.summaryProperty().get());
+
+        viewModel.editSpecialty(
+                againstArchers, "Against Ranged Attacks", Ability.DODGE.getDisplayName());
+        assertEquals(
+                "Evasion: 3 · 4 with Unarmored or Against Ranged Attacks",
+                evasion.summaryProperty().get());
+        assertTrue(
+                evasion.detailsProperty()
+                        .get()
+                        .contains("With Unarmored or Against Ranged Attacks"));
+
+        viewModel.editSpecialty(
+                againstArchers, "Spotting Ambushes", Ability.AWARENESS.getDisplayName());
+        assertEquals("Evasion: 3 · 4 with Unarmored", evasion.summaryProperty().get());
+
+        viewModel.deleteSpecialty(unarmored);
+        assertEquals("Evasion: 3", evasion.summaryProperty().get());
+        assertEquals(
+                "(Dexterity 3 + Dodge 3) ÷ 2 = 3 (rounded up)", evasion.detailsProperty().get());
     }
 }

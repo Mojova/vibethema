@@ -7,6 +7,7 @@ import com.vibethema.viewmodel.equipment.AttackPoolRowViewModel;
 import com.vibethema.viewmodel.stats.AbilityRowViewModel;
 import com.vibethema.viewmodel.stats.AttributeCategoryViewModel;
 import com.vibethema.viewmodel.stats.CraftRowViewModel;
+import com.vibethema.viewmodel.stats.DerivedStatViewModel;
 import com.vibethema.viewmodel.stats.SpecialtyRowViewModel;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
@@ -20,6 +21,10 @@ import javafx.collections.ObservableList;
 
 public class StatsViewModel implements ViewModel {
     private final CharacterData data;
+    private final DerivedStatViewModel evasion;
+    private final DerivedStatViewModel joinBattle;
+    private final DerivedStatViewModel resolve;
+    private final DerivedStatViewModel guile;
     private final IntegerProperty maTotalDots = new SimpleIntegerProperty(0);
     private final ObservableList<AttributeCategoryViewModel> attributeCategories =
             FXCollections.observableArrayList();
@@ -33,6 +38,42 @@ public class StatsViewModel implements ViewModel {
 
     public StatsViewModel(CharacterData data) {
         this.data = data;
+        evasion =
+                new DerivedStatViewModel(
+                        data,
+                        "Evasion",
+                        Attribute.DEXTERITY,
+                        Ability.DODGE,
+                        data.evasionProperty(),
+                        data.evasionProperty().add(data.evasionBonusProperty()),
+                        false);
+        joinBattle =
+                new DerivedStatViewModel(
+                        data,
+                        "Join Battle",
+                        Attribute.WITS,
+                        Ability.AWARENESS,
+                        data.joinBattleProperty(),
+                        data.joinBattleProperty().add(1),
+                        true);
+        resolve =
+                new DerivedStatViewModel(
+                        data,
+                        "Resolve",
+                        Attribute.WITS,
+                        Ability.INTEGRITY,
+                        data.resolveProperty(),
+                        data.resolveProperty().add(data.resolveBonusProperty()),
+                        false);
+        guile =
+                new DerivedStatViewModel(
+                        data,
+                        "Guile",
+                        Attribute.MANIPULATION,
+                        Ability.SOCIALIZE,
+                        data.guileProperty(),
+                        data.guileProperty().add(data.guileBonusProperty()),
+                        false);
 
         // Initialize Row ViewModels
         attributeCategories.addAll(
@@ -112,6 +153,22 @@ public class StatsViewModel implements ViewModel {
 
     public CharacterData getData() {
         return data;
+    }
+
+    public DerivedStatViewModel getEvasion() {
+        return evasion;
+    }
+
+    public DerivedStatViewModel getJoinBattle() {
+        return joinBattle;
+    }
+
+    public DerivedStatViewModel getResolve() {
+        return resolve;
+    }
+
+    public DerivedStatViewModel getGuile() {
+        return guile;
     }
 
     public ObservableList<AttributeCategoryViewModel> getAttributeCategories() {

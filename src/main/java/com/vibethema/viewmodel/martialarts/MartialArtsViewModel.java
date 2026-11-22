@@ -47,7 +47,9 @@ public class MartialArtsViewModel implements ViewModel {
 
         this.martialArtsEnabled.bind(
                 Bindings.createBooleanBinding(
-                        () -> MeritRules.hasMartialArtist(data), data.getMerits()));
+                        () -> MeritRules.hasMartialArtist(data),
+                        data.getMerits(),
+                        data.getAbility(Ability.BRAWL)));
 
         updateRows();
 

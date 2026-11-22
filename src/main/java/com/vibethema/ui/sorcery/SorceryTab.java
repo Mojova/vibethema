@@ -50,26 +50,38 @@ public class SorceryTab extends ScrollPane implements JavaView<SorceryViewModel>
         sorceryWarningLabel.managedProperty().bind(sorceryWarningLabel.visibleProperty());
 
         sorceryMainContent = new VBox(25);
-        sorceryMainContent.visibleProperty().bind(viewModel.sorceryEnabledProperty());
+        sorceryMainContent
+                .visibleProperty()
+                .bind(
+                        viewModel
+                                .sorceryEnabledProperty()
+                                .or(javafx.beans.binding.Bindings.isNotEmpty(viewModel.getSpells()))
+                                .or(
+                                        javafx.beans.binding.Bindings.isNotEmpty(
+                                                viewModel.getShapingRituals())));
         sorceryMainContent.managedProperty().bind(sorceryMainContent.visibleProperty());
 
         // Shaping Rituals
         VBox shapingSection = UIUtils.createSection("Shaping Rituals");
+        shapingSection.setId("sorcery_rituals");
         shapingRitualsListContainer = new VBox(10);
         shapingRitualsListContainer.getStyleClass().add("merit-row-container");
 
         Button addRitualBtn = new Button("+ Add Shaping Ritual");
         addRitualBtn.getStyleClass().addAll("add-btn", "action-btn");
+        addRitualBtn.disableProperty().bind(viewModel.sorceryEnabledProperty().not());
         addRitualBtn.setOnAction(e -> viewModel.addShapingRitual());
         shapingSection.getChildren().addAll(shapingRitualsListContainer, addRitualBtn);
 
         // Spells
         VBox spellsSection = UIUtils.createSection("Spells");
+        spellsSection.setId("sorcery_spells");
         spellsListContainer = new VBox(10);
         spellsListContainer.getStyleClass().add("merit-row-container");
 
         Button addSpellBtn = new Button("+ Add Spell");
         addSpellBtn.getStyleClass().addAll("add-btn", "action-btn");
+        addSpellBtn.disableProperty().bind(viewModel.sorceryEnabledProperty().not());
         addSpellBtn.setOnAction(e -> showSpellSelectionDialog());
         spellsSection.getChildren().addAll(spellsListContainer, addSpellBtn);
 
@@ -79,10 +91,27 @@ public class SorceryTab extends ScrollPane implements JavaView<SorceryViewModel>
         refreshShapingRituals();
         viewModel
                 .getShapingRituals()
-                .addListener((ListChangeListener<ShapingRitual>) c -> refreshShapingRituals());
+                .addListener(
+                        (ListChangeListener<ShapingRitual>)
+                                c -> {
+                                    while (c.next()) {
+                                        if (c.wasAdded() || c.wasRemoved()) {
+                                            refreshShapingRituals();
+                                            return;
+                                        }
+                                    }
+                                });
 
         refreshSpellsList();
         viewModel.getSpells().addListener((ListChangeListener<Spell>) c -> refreshSpellsList());
+        viewModel
+                .getData()
+                .getControlSpells()
+                .addListener((javafx.beans.InvalidationListener) ignored -> refreshSpellsList());
+        viewModel
+                .getData()
+                .getUnlockedCharms()
+                .addListener((javafx.beans.InvalidationListener) ignored -> refreshSpellsList());
 
         setContent(content);
     }
@@ -144,7 +173,16 @@ public class SorceryTab extends ScrollPane implements JavaView<SorceryViewModel>
             delBtn.getStyleClass().add("remove-btn");
             delBtn.setOnAction(e -> viewModel.removeSpell(s));
 
-            header.getChildren().addAll(title, circleLabel, delBtn);
+            header.getChildren().addAll(title, circleLabel);
+            if (viewModel.getData().isControlSpell(s)) {
+                header.getChildren().add(new Label("Control Spell"));
+            } else if (viewModel.canLearnSpells(Spell.Circle.fromString(s.getCircle()))) {
+                Button setControl = new Button("Set as Control Spell");
+                setControl.setAccessibleText("Set " + s.getName() + " as control spell");
+                setControl.setOnAction(e -> viewModel.setControlSpell(s));
+                header.getChildren().add(setControl);
+            }
+            header.getChildren().add(delBtn);
 
             GridPane details = new GridPane();
             details.setHgap(20);
@@ -193,30 +231,16 @@ public class SorceryTab extends ScrollPane implements JavaView<SorceryViewModel>
         addBtn.setMaxWidth(Double.MAX_VALUE);
         addBtn.setDisable(true);
 
-        String[] circlesArr = {"TERRESTRIAL", "CELESTIAL", "SOLAR"};
-        for (String circle : circlesArr) {
-            Tab tab = new Tab(circle.substring(0, 1) + circle.substring(1).toLowerCase());
+        for (Spell.Circle circle : Spell.Circle.values()) {
+            Tab tab = new Tab(circle.toString());
             tab.setClosable(false);
-
-            boolean eligible = true;
-            if (circle.equals("CELESTIAL")
-                    && !viewModel.getData().hasCharmByName(SystemData.CELESTIAL_CIRCLE_SORCERY))
-                eligible = false;
-            if (circle.equals("SOLAR")
-                    && !viewModel.getData().hasCharmByName(SystemData.SOLAR_CIRCLE_SORCERY))
-                eligible = false;
-
-            if (!eligible) {
+            if (!viewModel.canLearnSpells(circle)) {
                 tab.setDisable(true);
-                tab.setTooltip(
-                        new Tooltip(
-                                "Missing "
-                                        + (circle.equals("CELESTIAL") ? "Celestial" : "Solar")
-                                        + " Circle Sorcery charm"));
+                tab.setTooltip(new Tooltip("Missing " + circle + " Circle Sorcery Charm"));
             }
 
             ListView<Spell> listView = new ListView<>();
-            List<Spell> availableSpells = viewModel.getCharmDataService().loadSpells(circle);
+            List<Spell> availableSpells = viewModel.getCharmDataService().loadSpells(circle.name());
             listView.getItems().addAll(availableSpells);
 
             listView.setCellFactory(lv ->
@@ -273,13 +297,7 @@ public class SorceryTab extends ScrollPane implements JavaView<SorceryViewModel>
             Tab activeTab = circlesTabPane.getSelectionModel().getSelectedItem();
             if (activeTab != null && activeTab.getContent() instanceof ListView<?> lv) {
                 Spell selected = (Spell) lv.getSelectionModel().getSelectedItem();
-                if (selected != null
-                        && viewModel.getSpells().stream()
-                                .noneMatch(existing ->
-                                        existing.getName().equals(selected.getName()))) {
-                    viewModel.getSpells().add(selected);
-                    stage.close();
-                }
+                if (selected != null && viewModel.addSpell(selected)) stage.close();
             }
         });
 

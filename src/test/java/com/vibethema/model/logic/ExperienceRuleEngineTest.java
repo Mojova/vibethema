@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.vibethema.model.*;
 import com.vibethema.model.mystic.PurchasedCharm;
+import com.vibethema.model.mystic.Spell;
 import com.vibethema.model.progression.*;
 import com.vibethema.model.traits.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -173,5 +174,30 @@ public class ExperienceRuleEngineTest {
         // 15 is eaten by Solar pool, remaining 6 spills over to Regular pool.
         assertEquals(15, status.solarXpSpent);
         assertEquals(6, status.regularXpSpent);
+    }
+
+    @Test
+    void aNewCircleGrantsOneFreeControlSpellAndDoesNotRepeatTheCreationGrant() {
+        var terrestrial = new Spell("Flight", Spell.Circle.TERRESTRIAL);
+        data.addCharm(
+                new PurchasedCharm("terrestrial", SystemData.TERRESTRIAL_CIRCLE_SORCERY, "Occult"));
+        data.getSpells().add(terrestrial);
+        data.setControlSpell(terrestrial);
+        snapshot = data.exportState();
+
+        var celestial = new Spell("Doom", Spell.Circle.CELESTIAL);
+        var extra = new Spell("Flame", Spell.Circle.TERRESTRIAL);
+        data.addCharm(
+                new PurchasedCharm("celestial", SystemData.CELESTIAL_CIRCLE_SORCERY, "Occult"));
+        data.getSpells().addAll(celestial, extra);
+        data.setControlSpell(celestial);
+        data.setControlSpell(extra);
+
+        var spellPurchases =
+                ExperienceRuleEngine.calculateStatus(data, snapshot).log.stream()
+                        .filter(purchase -> purchase.getDescription().startsWith("Spell: "))
+                        .map(ExperiencePurchase::getDescription)
+                        .toList();
+        assertEquals(java.util.List.of("Spell: Flame"), spellPurchases);
     }
 }

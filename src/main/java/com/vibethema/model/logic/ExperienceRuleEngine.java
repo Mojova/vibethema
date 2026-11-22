@@ -253,21 +253,10 @@ public class ExperienceRuleEngine {
 
         for (Spell spell : current.getSpells()) {
             if (!snapSpellIds.contains(spell.getId())) {
-                // Determine if this spell is the free TCS spell
-                boolean wasTCSFreeAtCreation =
-                        snapshot.spells != null
-                                && snapshot.spells.stream()
-                                        .anyMatch(s ->
-                                                s.name.equals(
-                                                        SystemData.TERRESTRIAL_CIRCLE_SORCERY));
-
-                // If it wasn't bought at creation, maybe it's the free one now
-                boolean isTCS = spell.getName().equals(SystemData.TERRESTRIAL_CIRCLE_SORCERY);
-                boolean isFirstSpellAndTCS =
-                        isTCS && current.getSpells().get(0).getId().equals(spell.getId());
-
-                if (isFirstSpellAndTCS && !wasTCSFreeAtCreation) {
-                    continue; // Skip calculating cost for the free TCS initiation spell
+                var circle = Spell.Circle.fromString(spell.getCircle());
+                if (SorceryRules.isFreeControlSpell(current, spell)
+                        && !hadControlSpellAtCreation(snapshot, circle)) {
+                    continue;
                 }
 
                 purchases.add(new ExperiencePurchase("Spell: " + spell.getName(), spellCost, true));
@@ -303,5 +292,16 @@ public class ExperienceRuleEngine {
         }
 
         return status;
+    }
+
+    private static boolean hadControlSpellAtCreation(
+            CharacterSaveState snapshot, Spell.Circle circle) {
+        if (snapshot.controlSpells != null) return snapshot.controlSpells.containsKey(circle);
+        return snapshot.spells != null
+                && snapshot.spells.stream()
+                        .anyMatch(s -> circle == Spell.Circle.fromString(s.circle))
+                && snapshot.allUnlockedCharms().stream()
+                        .anyMatch(c ->
+                                SorceryRules.initiationCharm(circle).equalsIgnoreCase(c.name()));
     }
 }

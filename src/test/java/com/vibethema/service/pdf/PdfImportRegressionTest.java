@@ -347,6 +347,28 @@ public class PdfImportRegressionTest {
                         5,
                         "Volcano Cutter",
                         5);
+        var ratings =
+                Map.of(
+                        "Beloved Adorei",
+                        3,
+                        "Brilliant Sentinel",
+                        3,
+                        "Moonlit Huntress",
+                        3,
+                        "Shining Ice Mirror",
+                        3,
+                        "Spring Razor",
+                        3,
+                        "Freedom’s Cadence",
+                        4,
+                        "Orichalcum Hunting Hawk",
+                        4,
+                        "Dauntless",
+                        5,
+                        "Black Wind",
+                        5,
+                        "Volcano Cutter",
+                        5);
         String monkeyLeapId =
                 DefinitionId.forCharm(
                         SOURCE_ID,
@@ -372,6 +394,9 @@ public class PdfImportRegressionTest {
                 assertEquals(tree.artifactId, equipment.get("id").getAsString());
                 assertEquals(tree.artifactName, equipment.get("name").getAsString());
                 assertEquals("ARTIFACT", equipment.get("type").getAsString());
+                assertEquals(
+                        ratings.get(tree.artifactName).intValue(),
+                        equipment.get("artifactRating").getAsInt());
                 var ids = new java.util.HashSet<String>();
                 tree.charms.forEach(charm -> assertTrue(ids.add(charm.getId())));
                 for (var charm : tree.charms) {
@@ -744,6 +769,20 @@ public class PdfImportRegressionTest {
             if (expected.getParent().getFileName().toString().equals("spells")
                     && "0.1.0".equals(refJson.getAsJsonObject().get("version").getAsString())) {
                 correctLegacySpellSnapshot(refJson.getAsJsonObject());
+            }
+
+            // Old named-artifact snapshots stored the rating in the description heading.
+            if (actJson.isJsonObject()
+                    && refJson.isJsonObject()
+                    && actJson.getAsJsonObject().has("artifactRating")
+                    && !refJson.getAsJsonObject().has("artifactRating")) {
+                var heading =
+                        Pattern.compile("^[^\\r\\n]+, Artifact ([2-5])(?=\\R|$)")
+                                .matcher(
+                                        refJson.getAsJsonObject().get("description").getAsString());
+                assertTrue(heading.find(), "Named artifact is missing its rating in " + expected);
+                refJson.getAsJsonObject()
+                        .addProperty("artifactRating", Integer.parseInt(heading.group(1)));
             }
 
             // Using Gson's built-in equality which is content-based and formatting-agnostic

@@ -1,6 +1,7 @@
 package com.vibethema.viewmodel;
 
 import com.vibethema.model.*;
+import com.vibethema.model.logic.SorceryRules;
 import com.vibethema.model.mystic.*;
 import com.vibethema.service.CharmDataService;
 import de.saxsys.mvvmfx.ViewModel;
@@ -21,7 +22,7 @@ public class SorceryViewModel implements ViewModel {
         // Sorcery is enabled if the character has the "Terrestrial Circle Sorcery" charm
         sorceryEnabled.bind(
                 Bindings.createBooleanBinding(
-                        () -> data.hasCharmByName("Terrestrial Circle Sorcery"),
+                        () -> SorceryRules.isInitiated(data, Spell.Circle.TERRESTRIAL),
                         data.getUnlockedCharms()));
     }
 
@@ -46,17 +47,36 @@ public class SorceryViewModel implements ViewModel {
     }
 
     public void addShapingRitual() {
-        data.getShapingRituals().add(new ShapingRitual("New Ritual", "Description..."));
-        data.setDirty(true);
+        if (sorceryEnabled.get()) data.getShapingRituals().add(new ShapingRitual("", ""));
     }
 
     public void removeShapingRitual(ShapingRitual ritual) {
         data.getShapingRituals().remove(ritual);
-        data.setDirty(true);
+    }
+
+    public boolean addSpell(Spell spell) {
+        var circle = Spell.Circle.fromString(spell.getCircle());
+        if (!canLearnSpells(circle)
+                || getSpells().stream()
+                        .anyMatch(existing -> existing.getName().equals(spell.getName()))) {
+            return false;
+        }
+        getSpells().add(spell);
+        if (!data.getControlSpells().containsKey(circle)) setControlSpell(spell);
+        return true;
+    }
+
+    public boolean canLearnSpells(Spell.Circle circle) {
+        return circle != null && sorceryEnabled.get() && SorceryRules.isInitiated(data, circle);
+    }
+
+    public void setControlSpell(Spell spell) {
+        if (canLearnSpells(Spell.Circle.fromString(spell.getCircle()))) {
+            data.setControlSpell(spell);
+        }
     }
 
     public void removeSpell(Spell spell) {
-        data.getSpells().remove(spell);
-        data.setDirty(true);
+        getSpells().remove(spell);
     }
 }

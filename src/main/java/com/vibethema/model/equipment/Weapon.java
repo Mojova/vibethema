@@ -24,7 +24,13 @@ public class Weapon {
     }
 
     private String description = "";
+    private Integer artifactRating;
+
     private final Map<Stat, Integer> statOverrides = new EnumMap<>(Stat.class);
+
+    public int getArtifactRating() {
+        return artifactRating == null ? 3 : artifactRating;
+    }
 
     public String getDescription() {
         return description;
@@ -529,6 +535,7 @@ public class Weapon {
         public String instanceId;
         public String name;
         public String description;
+        public Integer artifactRating;
         public Map<Stat, Integer> statOverrides;
         public WeaponRange range;
         public WeaponType type;
@@ -544,6 +551,7 @@ public class Weapon {
                     && java.util.Objects.equals(instanceId, that.instanceId)
                     && java.util.Objects.equals(name, that.name)
                     && java.util.Objects.equals(description, that.description)
+                    && java.util.Objects.equals(artifactRating, that.artifactRating)
                     && java.util.Objects.equals(statOverrides, that.statOverrides)
                     && java.util.Objects.equals(range, that.range)
                     && java.util.Objects.equals(type, that.type)
@@ -559,6 +567,7 @@ public class Weapon {
                     instanceId,
                     name,
                     description,
+                    artifactRating,
                     statOverrides,
                     range,
                     type,
@@ -574,6 +583,7 @@ public class Weapon {
         data.instanceId = getInstanceId();
         data.name = getName();
         data.description = description.isEmpty() ? null : description;
+        data.artifactRating = artifactRating;
         data.statOverrides = statOverrides.isEmpty() ? null : getStatOverrides();
         data.range = getRange();
         data.type = getType();
@@ -589,6 +599,8 @@ public class Weapon {
                         data.id, data.instanceId, data.name, data.range, data.type, data.category);
         w.setSourceId(data.sourceId);
         w.setDescription(data.description);
+        w.artifactRating =
+                ArtifactRating.fromData(data.artifactRating, data.sourceId, data.description);
         w.setStatOverrides(data.statOverrides);
         w.getTags().setAll(data.tags != null ? data.tags : java.util.Collections.emptyList());
         return w;

@@ -28,10 +28,6 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
     private VBox trackBoxes;
     private Label totalSoakVal;
     private Label hardnessVal;
-    private Label dodgeBaseLabel;
-    private Label joinBattleLabel;
-    private Label resolveBaseLabel;
-    private Label guileBaseLabel;
     private Label personalLabel, peripheralLabel;
     private VBox attackList;
 
@@ -387,6 +383,7 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
         specList.getChildren().clear();
         for (SpecialtyRowViewModel rvm : viewModel.getSpecialtyRows()) {
             SpecialtyRowView view = new SpecialtyRowView(rvm);
+            view.setId("specialty_" + rvm.getModel().getId());
 
             view.setOnEdit(e -> {
                 showSpecialtyDialog(rvm.nameProperty().get(), rvm.abilityProperty().get())
@@ -464,11 +461,11 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
 
     private HBox createStatsRow(CharacterData data) {
         HBox row = new HBox(40);
-        row.getChildren()
-                .addAll(
-                        createHealthSection(data),
-                        createCombatStatsSection(data),
-                        createSocialStatsSection(data));
+        VBox combatStats = createCombatStatsSection(data);
+        VBox socialStats = createSocialStatsSection();
+        HBox.setHgrow(combatStats, Priority.ALWAYS);
+        HBox.setHgrow(socialStats, Priority.ALWAYS);
+        row.getChildren().addAll(createHealthSection(data), combatStats, socialStats);
         return row;
     }
 
@@ -523,6 +520,7 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
 
     private VBox createCombatStatsSection(CharacterData data) {
         VBox combatBox = new VBox(5);
+        combatBox.setMaxWidth(360);
         Label combatLabel = new Label("Combat Statistics");
         combatLabel.getStyleClass().add("subsection-title");
 
@@ -549,16 +547,6 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
                 .textProperty()
                 .bind(Bindings.concat("Hardness: ", data.totalHardnessProperty().asString()));
 
-        dodgeBaseLabel = new Label();
-        dodgeBaseLabel
-                .textProperty()
-                .bind(Bindings.concat("Evasion: ", data.evasionProperty().asString()));
-
-        joinBattleLabel = new Label();
-        joinBattleLabel
-                .textProperty()
-                .bind(Bindings.concat("Join Battle: ", data.joinBattleProperty().asString()));
-
         statsList
                 .getChildren()
                 .addAll(
@@ -566,25 +554,48 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
                         armorSoak,
                         totalSoakVal,
                         hardnessVal,
-                        dodgeBaseLabel,
-                        joinBattleLabel);
+                        createDerivedStat("stats_evasion", viewModel.getEvasion()),
+                        createDerivedStat("stats_join_battle", viewModel.getJoinBattle()));
         combatBox.getChildren().addAll(combatLabel, statsList);
         return combatBox;
     }
 
-    private VBox createSocialStatsSection(CharacterData data) {
+    private VBox createSocialStatsSection() {
         VBox box = new VBox(5);
-        box.getChildren().add(new Label("Social Stats"));
-        resolveBaseLabel = new Label();
-        resolveBaseLabel
-                .textProperty()
-                .bind(Bindings.concat("Resolve: ", data.resolveProperty().asString()));
-        guileBaseLabel = new Label();
-        guileBaseLabel
-                .textProperty()
-                .bind(Bindings.concat("Guile: ", data.guileProperty().asString()));
-        box.getChildren().addAll(resolveBaseLabel, guileBaseLabel);
+        box.setMaxWidth(360);
+        Label title = new Label("Social Stats");
+        title.getStyleClass().add("subsection-title");
+        box.getChildren()
+                .addAll(
+                        title,
+                        createDerivedStat("stats_resolve", viewModel.getResolve()),
+                        createDerivedStat("stats_guile", viewModel.getGuile()));
         return box;
+    }
+
+    private VBox createDerivedStat(String id, DerivedStatViewModel stat) {
+        ToggleButton summary = new ToggleButton();
+        summary.setId(id);
+        summary.setAlignment(Pos.CENTER_LEFT);
+        summary.setMinWidth(0);
+        summary.setMaxWidth(Double.MAX_VALUE);
+        summary.setWrapText(true);
+        summary.textProperty().bind(stat.summaryProperty());
+        summary.accessibleTextProperty().bind(stat.summaryProperty());
+        summary.setAccessibleHelp("Show or hide the calculation");
+
+        Label arrow = new Label();
+        arrow.textProperty()
+                .bind(Bindings.when(summary.selectedProperty()).then("▾").otherwise("▸"));
+        summary.setGraphic(arrow);
+
+        Label details = new Label();
+        details.setPadding(new Insets(3, 8, 3, 8));
+        details.setWrapText(true);
+        details.textProperty().bind(stat.detailsProperty());
+        details.visibleProperty().bind(summary.selectedProperty());
+        details.managedProperty().bind(details.visibleProperty());
+        return new VBox(2, summary, details);
     }
 
     private VBox createAttackPoolsSection(CharacterData data) {

@@ -35,10 +35,16 @@ public class IntimacyRowView extends HBox {
         intensityBox.valueProperty().bindBidirectional(viewModel.intensityProperty());
         intensityBox.setPrefWidth(120);
 
+        ComboBox<Intimacy.Polarity> polarityBox = new ComboBox<>();
+        polarityBox.getItems().setAll(Intimacy.Polarity.values());
+        polarityBox.valueProperty().bindBidirectional(viewModel.polarityProperty());
+        polarityBox.setAccessibleText("Intimacy polarity");
+        polarityBox.setPrefWidth(130);
+
         removeBtn = new Button("✕");
         removeBtn.getStyleClass().add("remove-btn");
 
-        getChildren().addAll(nameField, typeBox, intensityBox, removeBtn);
+        getChildren().addAll(nameField, typeBox, intensityBox, polarityBox, removeBtn);
     }
 
     public void setOnRemove(javafx.event.EventHandler<javafx.event.ActionEvent> handler) {

@@ -27,7 +27,8 @@ public final class CreationTestCharacters {
             data.getFavoredAbility(ability).set(true);
             data.getAbility(ability).set(1);
         }
-        int remaining = 23;
+        data.getAbility(Ability.MELEE).set(1);
+        int remaining = 22;
         for (Ability ability : SystemData.ABILITIES) {
             if (ability == Ability.CRAFT || ability == Ability.MARTIAL_ARTS) continue;
             int add = Math.min(3 - data.getAbility(ability).get(), remaining);
@@ -66,6 +67,8 @@ public final class CreationTestCharacters {
                 .add(new Intimacy("3", "My home", Intimacy.Type.TIE, Intimacy.Intensity.MINOR));
         data.getIntimacies()
                 .add(new Intimacy("4", "My mentor", Intimacy.Type.TIE, Intimacy.Intensity.MINOR));
+        data.getIntimacies().get(0).setPolarity(Intimacy.Polarity.POSITIVE);
+        data.getIntimacies().get(1).setPolarity(Intimacy.Polarity.NEGATIVE);
         data.setDirty(false);
         return data;
     }

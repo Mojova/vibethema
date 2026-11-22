@@ -3,6 +3,8 @@ package com.vibethema.model.logic;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.vibethema.model.*;
+import com.vibethema.model.equipment.OtherEquipment;
+import com.vibethema.model.mystic.Evocation;
 import com.vibethema.model.mystic.PurchasedCharm;
 import com.vibethema.model.traits.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -208,5 +210,24 @@ public class CreationRuleEngineTest {
         assertFalse(
                 data.getFavoredAbility(Ability.MARTIAL_ARTS).get(),
                 "Martial Arts should be tied to Brawl");
+    }
+
+    @Test
+    void anEvocationPurchasedWithBonusPointsCostsFour() {
+        for (int i = 0; i < 15; i++) {
+            data.addCharm(new PurchasedCharm("charm" + i, "Charm " + i, "Melee"));
+        }
+        var artifact = new OtherEquipment("Artifact", "");
+        artifact.setArtifact(true);
+        data.getOtherEquipment().add(artifact);
+        var evocation = new Evocation();
+        evocation.setId("evocation");
+        evocation.setName("Evocation");
+        evocation.setArtifactId(artifact.getInstanceId());
+        data.saveEvocation(evocation);
+        data.addCharm(
+                new PurchasedCharm(
+                        evocation.getId(), evocation.getName(), evocation.getArtifactId()));
+        assertEquals(4, CreationRuleEngine.calculateStatus(data).bonusPointsSpent);
     }
 }

@@ -13,6 +13,13 @@ public class Spell {
         CELESTIAL,
         SOLAR;
 
+        public static Circle fromString(String name) {
+            for (Circle circle : values()) {
+                if (circle.name().equalsIgnoreCase(name)) return circle;
+            }
+            return null;
+        }
+
         @Override
         public String toString() {
             String s = super.toString();

@@ -7,6 +7,7 @@ import com.vibethema.model.equipment.EquipmentModel;
 import com.vibethema.model.equipment.Hearthstone;
 import com.vibethema.model.equipment.OtherEquipment;
 import com.vibethema.model.equipment.Weapon;
+import com.vibethema.model.logic.SorceryRules;
 import com.vibethema.model.mystic.Charm;
 import com.vibethema.model.mystic.Evocation;
 import com.vibethema.model.mystic.MysticModel;
@@ -26,6 +27,7 @@ import com.vibethema.model.traits.Merit;
 import com.vibethema.model.traits.Specialty;
 import com.vibethema.model.traits.TraitModel;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -275,6 +277,18 @@ public class CharacterData {
 
     public ObservableList<Spell> getSpells() {
         return mysticModel.getSpells();
+    }
+
+    public ObservableMap<Spell.Circle, String> getControlSpells() {
+        return mysticModel.getControlSpells();
+    }
+
+    public boolean isControlSpell(Spell spell) {
+        return mysticModel.isControlSpell(spell);
+    }
+
+    public void setControlSpell(Spell spell) {
+        mysticModel.setControlSpell(spell);
     }
 
     public BooleanProperty terrestrialSorceryAvailableProperty() {
@@ -545,9 +559,7 @@ public class CharacterData {
             getUnlockedCharms().clear();
             artifactEvocations.clear();
             getMerits().clear();
-            getMerits().add(new Merit(java.util.UUID.randomUUID().toString(), "", 1));
             getSpecialties().clear();
-            getSpecialties().add(new Specialty("", ""));
             getCrafts().clear();
             getMartialArtsStyles().clear();
             getWeapons().clear();
@@ -591,6 +603,10 @@ public class CharacterData {
         for (OtherEquipment oe : getOtherEquipment())
             if (artifactId.equals(oe.getInstanceId())) return oe.getName();
         return "Missing artifact";
+    }
+
+    public boolean isArtifactEvocation(PurchasedCharm purchase) {
+        return artifactEvocations.containsKey(purchase.ability());
     }
 
     public List<Evocation> getEvocations(String instanceId) {
@@ -748,7 +764,7 @@ public class CharacterData {
         state.unlockedCharms = new ArrayList<>();
         Map<String, List<PurchasedCharm>> evocationPurchases = new HashMap<>();
         for (PurchasedCharm purchase : getUnlockedCharms()) {
-            if (artifactEvocations.containsKey(purchase.ability())) {
+            if (isArtifactEvocation(purchase)) {
                 evocationPurchases
                         .computeIfAbsent(purchase.ability(), id -> new ArrayList<>())
                         .add(purchase);
@@ -869,6 +885,7 @@ public class CharacterData {
                     idata.name = i.getName();
                     idata.type = i.getType();
                     idata.intensity = i.getIntensity();
+                    idata.polarity = i.getPolarity();
                     idata.description = i.getDescription();
                     state.intimacies.add(idata);
                 });
@@ -893,6 +910,9 @@ public class CharacterData {
                                         s.getDuration(),
                                         s.getDescription(),
                                         s.getSourceId())));
+
+        state.controlSpells = new EnumMap<>(Spell.Circle.class);
+        state.controlSpells.putAll(getControlSpells());
 
         state.xpAwards = new ArrayList<>();
         getXpAwards()
@@ -989,14 +1009,11 @@ public class CharacterData {
                     getMerits().add(merit);
                 });
             }
-            if (getMerits().isEmpty())
-                getMerits().add(new Merit(java.util.UUID.randomUUID().toString(), "", 1));
 
             getSpecialties().clear();
             if (state.specialties != null)
                 state.specialties.forEach(
                         sd -> getSpecialties().add(new Specialty(sd.id, sd.name, sd.ability)));
-            if (getSpecialties().isEmpty()) getSpecialties().add(new Specialty("", ""));
 
             getCrafts().clear();
             if (state.crafts != null)
@@ -1099,6 +1116,7 @@ public class CharacterData {
             if (state.intimacies != null)
                 state.intimacies.forEach(idata -> {
                     Intimacy i = new Intimacy(idata.id, idata.name, idata.type, idata.intensity);
+                    i.setPolarity(idata.polarity);
                     i.setDescription(idata.description);
                     getIntimacies().add(i);
                 });
@@ -1122,6 +1140,19 @@ public class CharacterData {
                                                 sd.duration,
                                                 sd.description,
                                                 sd.sourceId)));
+
+            // Older saves credited the first spell. Retain that choice for an initiated circle.
+            for (Spell spell : getSpells()) {
+                var circle = Spell.Circle.fromString(spell.getCircle());
+                if (circle == null) continue;
+                boolean selected =
+                        state.controlSpells == null
+                                ? !getControlSpells().containsKey(circle)
+                                        && SorceryRules.isInitiated(this, circle)
+                                : java.util.Objects.equals(
+                                        spell.getId(), state.controlSpells.get(circle));
+                if (selected) setControlSpell(spell);
+            }
 
             getXpAwards().clear();
             if (state.xpAwards != null)

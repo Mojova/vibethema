@@ -231,7 +231,7 @@ public class PdfExportService {
                     ctx.drawSubsectionHeader(
                             currentCircle + " Circle", ctx.getSpellHeaderHeight(s));
                 }
-                ctx.drawSpell(s, spellCounts.getOrDefault(s.getId(), 1));
+                ctx.drawSpell(s, spellCounts.getOrDefault(s.getId(), 1), data.isControlSpell(s));
             }
         }
 
@@ -404,7 +404,7 @@ public class PdfExportService {
             currentY -= 15;
         }
 
-        public void drawSpell(Spell s, int count) throws IOException {
+        public void drawSpell(Spell s, int count, boolean controlSpell) throws IOException {
             float headerHeight = getSpellHeaderHeight(s);
             ensureSpace(headerHeight);
             float x = margin + (currentColumn * (columnWidth + columnSpacing));
@@ -414,6 +414,7 @@ public class PdfExportService {
             contentStream.newLineAtOffset(x, currentY);
 
             String displayName = sanitizeText(s.getName());
+            if (controlSpell) displayName += " (Control Spell)";
             if (count > 1) {
                 displayName += " (x" + count + ")";
             }

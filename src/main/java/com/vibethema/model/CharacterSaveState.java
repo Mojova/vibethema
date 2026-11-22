@@ -39,6 +39,7 @@ public class CharacterSaveState {
     public List<ShapingRitualData> shapingRituals = new ArrayList<>();
 
     public List<SpellData> spells = new ArrayList<>();
+    public Map<Spell.Circle, String> controlSpells;
 
     public CharacterSaveState creationSnapshot;
     public List<XpAwardData> xpAwards = new ArrayList<>();
@@ -75,6 +76,7 @@ public class CharacterSaveState {
                 && Objects.equals(intimacies, that.intimacies)
                 && Objects.equals(shapingRituals, that.shapingRituals)
                 && Objects.equals(spells, that.spells)
+                && Objects.equals(controlSpells, that.controlSpells)
                 && Objects.equals(creationSnapshot, that.creationSnapshot)
                 && Objects.equals(xpAwards, that.xpAwards);
     }
@@ -109,6 +111,7 @@ public class CharacterSaveState {
                 intimacies,
                 shapingRituals,
                 spells,
+                controlSpells,
                 creationSnapshot,
                 xpAwards);
     }
@@ -327,6 +330,7 @@ public class CharacterSaveState {
         public String name;
         public Intimacy.Type type;
         public Intimacy.Intensity intensity;
+        public Intimacy.Polarity polarity;
         public String description;
 
         @Override
@@ -338,12 +342,13 @@ public class CharacterSaveState {
                     && Objects.equals(name, that.name)
                     && type == that.type
                     && intensity == that.intensity
+                    && polarity == that.polarity
                     && Objects.equals(description, that.description);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(id, name, type, intensity, description);
+            return Objects.hash(id, name, type, intensity, polarity, description);
         }
     }
 

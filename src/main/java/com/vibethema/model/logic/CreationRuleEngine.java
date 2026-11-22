@@ -34,6 +34,12 @@ public class CreationRuleEngine {
     }
 
     public static CreationStatus calculateStatus(CharacterData data) {
+        CreationStatus status = calculateAllocations(data);
+        status.isReadyToFinalize = CreationValidator.validate(data, status).isReady();
+        return status;
+    }
+
+    static CreationStatus calculateAllocations(CharacterData data) {
         CreationStatus status = new CreationStatus();
 
         // 1. Attributes (8/6/4)
@@ -121,7 +127,12 @@ public class CreationRuleEngine {
         status.meritDots = data.getMerits().stream().mapToInt(Merit::getRating).sum();
         status.bonusPointsSpent += Math.max(0, status.meritDots - 10);
 
-        status.specialtyCount = data.getSpecialties().size();
+        status.specialtyCount =
+                (int)
+                        data.getSpecialties().stream()
+                                .filter(specialty ->
+                                        CreationValidator.isValidSpecialty(data, specialty))
+                                .count();
         status.bonusPointsSpent += Math.max(0, status.specialtyCount - 4);
 
         // 4. Willpower
@@ -132,6 +143,10 @@ public class CreationRuleEngine {
         // 5. Charms & Spells
         List<Integer> charmCosts = new ArrayList<>();
         for (PurchasedCharm pc : data.getUnlockedCharms()) {
+            if (data.isArtifactEvocation(pc)) {
+                charmCosts.add(4);
+                continue;
+            }
             String ability = pc.ability();
             boolean isFavored = false;
             Ability enumAbil = Ability.fromString(ability);
@@ -157,8 +172,11 @@ public class CreationRuleEngine {
             charmCosts.add(isFavored ? 4 : 5);
         }
 
-        boolean hasTCS = data.hasCharmByName(SystemData.TERRESTRIAL_CIRCLE_SORCERY);
-        int billableSpells = Math.max(0, data.getSpells().size() - (hasTCS ? 1 : 0));
+        int billableSpells =
+                (int)
+                        data.getSpells().stream()
+                                .filter(spell -> !SorceryRules.isFreeControlSpell(data, spell))
+                                .count();
         if (billableSpells > 0) {
             boolean isOccultFavored =
                     data.getCasteAbility(Ability.OCCULT).get()
@@ -200,9 +218,6 @@ public class CreationRuleEngine {
         status.meritsSpent = status.meritDots;
         status.specialtiesSpent = status.specialtyCount;
         status.charmsSpent = data.getUnlockedCharms().size() + billableSpells;
-
-        // Keep readiness consistent with the shared character-state validator.
-        status.isReadyToFinalize = CreationValidator.validate(data, status).isReady();
 
         return status;
     }
