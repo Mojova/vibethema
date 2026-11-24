@@ -1,6 +1,7 @@
 package com.vibethema.service.pdf;
 
 import com.vibethema.service.pdf.core.CoreBookImporter;
+import com.vibethema.service.pdf.mse.MseBookImporter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,7 +10,7 @@ import java.util.Optional;
 /** Supported PDF importers in the order offered by the app. */
 public final class PdfBookRegistry {
     private static final PdfBookRegistry STANDARD =
-            new PdfBookRegistry(List.of(new CoreBookImporter()));
+            new PdfBookRegistry(List.of(new CoreBookImporter(), new MseBookImporter()));
 
     private final Map<String, BookPdfImporter> importers = new LinkedHashMap<>();
 

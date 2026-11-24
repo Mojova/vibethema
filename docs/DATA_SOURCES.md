@@ -52,7 +52,20 @@ inputs and are not distributed by the project.
 
 The importer builds the official source in a staging directory. When extraction and validation
 succeed, the new source replaces the old directory, so retired definitions disappear on reimport.
-Custom definitions are stored separately. Core is the supported PDF import source.
+Custom definitions are stored separately.
+
+## Importing Miracles of the Solar Exalted
+
+Use **Import → Import Miracles of the Solar Exalted PDF…** or select the source in the CLI.
+
+```bash
+mvn compile exec:java \
+  -Dexec.mainClass=com.vibethema.util.PdfImportTool \
+  -Dexec.args="/path/to/miracles_of_the_solar_exalted.pdf miracles-of-the-solar-exalted /path/to/data"
+```
+
+This import reads the Apocryphal keyword from printed page 5 and installs its definition in the
+supplement's `charms/keywords.json`. The keyword import can run independently of the Core catalog.
 
 ## Adding a PDF source
 

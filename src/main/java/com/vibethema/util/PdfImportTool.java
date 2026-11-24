@@ -76,9 +76,18 @@ public class PdfImportTool {
                         .filter(f -> f.toString().endsWith(".json"))
                         .forEach(f -> {
                             try {
-                                long count = countCharmsInFile(f);
+                                String collection =
+                                        f.getFileName().toString().equals("keywords.json")
+                                                ? "keywords"
+                                                : "charms";
+                                long count = countEntriesInFile(f, collection);
+                                String label =
+                                        count == 1
+                                                ? collection.substring(0, collection.length() - 1)
+                                                : collection;
                                 System.out.printf(
-                                        "  - %-20s: %d charms\n", charmsPath.relativize(f), count);
+                                        "  - %-20s: %d %s\n",
+                                        charmsPath.relativize(f), count, label);
                             } catch (IOException e) {
                                 System.err.println("Error reading " + f.getFileName());
                             }
@@ -119,10 +128,12 @@ public class PdfImportTool {
         System.out.println("\n--- Inspection Finished ---");
     }
 
-    private static long countCharmsInFile(Path file) throws IOException {
+    private static long countEntriesInFile(Path file, String collection) throws IOException {
         var json = com.google.gson.JsonParser.parseString(Files.readString(file));
-        return json.isJsonObject() && json.getAsJsonObject().has("charms")
-                ? json.getAsJsonObject().getAsJsonArray("charms").size()
+        if ("keywords".equals(collection) && json.isJsonArray())
+            return json.getAsJsonArray().size();
+        return json.isJsonObject() && json.getAsJsonObject().has(collection)
+                ? json.getAsJsonObject().getAsJsonArray(collection).size()
                 : 0;
     }
 }
