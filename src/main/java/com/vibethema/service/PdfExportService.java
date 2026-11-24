@@ -524,6 +524,15 @@ public class PdfExportService {
         }
 
         private String getCharmMinsString(Charm c) {
+            if (c instanceof com.vibethema.model.mystic.SolarCharm solar) {
+                List<String> minimums = new ArrayList<>();
+                if (!solar.isSpecial())
+                    minimums.add(solar.getAbility() + " " + solar.getMinAbility());
+                solar.getAdditionalAbilityMinimums()
+                        .forEach((name, rating) -> minimums.add(name + " " + rating));
+                minimums.add("Essence " + solar.getMinEssence());
+                return String.join(", ", minimums);
+            }
             return String.format(
                     "%s %d, Essence %d", c.getAbility(), c.getMinAbility(), c.getMinEssence());
         }

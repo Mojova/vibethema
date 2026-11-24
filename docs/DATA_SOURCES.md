@@ -64,8 +64,17 @@ mvn compile exec:java \
   -Dexec.args="/path/to/miracles_of_the_solar_exalted.pdf miracles-of-the-solar-exalted /path/to/data"
 ```
 
-This import reads the Apocryphal keyword from printed page 5 and installs its definition in the
-supplement's `charms/keywords.json`. The keyword import can run independently of the Core catalog.
+Import the Core PDF into the same catalog first. Reimport an older Core catalog if the supplement
+reports a missing *Infinitely-Efficient Register*. The corrected Core importer reads Bureaucracy
+metadata that uses nonbreaking spaces.
+
+The supplement import reads 83 Solar Charms from printed pages 5–39 and the Apocryphal keyword
+from page 5. Descriptions preserve rules paragraphs and special activation text. The parser skips
+designer commentary and backer credits. *Hallowed Bond of Night and Flame* appears under **Special**
+and requires Storyteller confirmation when purchased.
+
+The PDF regression suite checks both books when their local PDFs are available. The supplement
+also supports optional snapshots under `data_source/reference/miracles-of-the-solar-exalted/0.3.0/`.
 
 ## Adding a PDF source
 

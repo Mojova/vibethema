@@ -1,10 +1,15 @@
 package com.vibethema.model.mystic;
 
 import com.vibethema.model.*;
+import java.util.Map;
 
 public class SolarCharm extends Charm {
+    public static final String SPECIAL_GROUP = "Special";
     private transient String ability;
     private int minAbility;
+    private Map<String, Integer> additionalAbilityMinimums;
+    private boolean storytellerApprovalRequired;
+    private Integer repurchaseEssence;
 
     public SolarCharm() {
         super();
@@ -31,15 +36,54 @@ public class SolarCharm extends Charm {
         return minAbility;
     }
 
+    public boolean isSpecial() {
+        return SPECIAL_GROUP.equals(ability);
+    }
+
+    public Map<String, Integer> getAdditionalAbilityMinimums() {
+        return additionalAbilityMinimums == null ? Map.of() : additionalAbilityMinimums;
+    }
+
+    public void setAdditionalAbilityMinimums(Map<String, Integer> minimums) {
+        additionalAbilityMinimums = new java.util.LinkedHashMap<>(minimums);
+    }
+
+    public boolean isStorytellerApprovalRequired() {
+        return storytellerApprovalRequired;
+    }
+
+    public void setStorytellerApprovalRequired(boolean required) {
+        storytellerApprovalRequired = required;
+    }
+
+    public Integer getRepurchaseEssence() {
+        return repurchaseEssence;
+    }
+
+    public void setRepurchaseEssence(int essence) {
+        repurchaseEssence = essence;
+    }
+
     @Override
     public boolean isEligible(CharacterData data) {
         if (data == null) return false;
 
+        if (getEffectiveEssence(data) < getMinEssence()) return false;
+        if (!isSpecial() && data.getAbilityRatingByName(ability) < minAbility) return false;
+        if (!getAdditionalAbilityMinimums().entrySet().stream()
+                .allMatch(minimum ->
+                        data.getAbilityRatingByName(minimum.getKey()) >= minimum.getValue()))
+            return false;
+
+        return getPrerequisites() == null || getPrerequisites().isSatisfied(data);
+    }
+
+    public int getEffectiveEssence(CharacterData data) {
         int effectiveEssence = data.essenceProperty().get();
         String supernal = data.supernalAbilityProperty().get();
 
         // Handle Supernal Ability
-        if (ability != null && !supernal.isEmpty()) {
+        if (ability != null && !isSpecial() && !supernal.isEmpty()) {
             boolean isSupernal = ability.equalsIgnoreCase(supernal);
             // Supernal Martial Arts covers all styles
             if (!isSupernal
@@ -66,9 +110,6 @@ public class SolarCharm extends Charm {
             }
         }
 
-        if (effectiveEssence < getMinEssence()) return false;
-        if (data.getAbilityRatingByName(ability) < minAbility) return false;
-
-        return getPrerequisites() == null || getPrerequisites().isSatisfied(data);
+        return effectiveEssence;
     }
 }

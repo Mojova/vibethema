@@ -8,11 +8,15 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vibethema.model.CharacterData;
 import com.vibethema.model.ExaltType;
 import com.vibethema.model.equipment.Armor;
 import com.vibethema.model.equipment.Weapon;
 import com.vibethema.model.mystic.Charm;
 import com.vibethema.model.mystic.CharmKind;
+import com.vibethema.model.mystic.PurchasedCharm;
+import com.vibethema.model.mystic.SolarCharm;
+import com.vibethema.model.traits.Ability;
 import com.vibethema.service.CharmDataService;
 import com.vibethema.service.CharmJson;
 import com.vibethema.service.DefinitionId;
@@ -20,6 +24,7 @@ import com.vibethema.service.EquipmentDataService;
 import com.vibethema.service.PdfExtractor;
 import com.vibethema.service.SourceManifest;
 import com.vibethema.service.pdf.core.CoreSpellExtractor;
+import com.vibethema.service.pdf.mse.MseBookImporter;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -43,7 +48,19 @@ public class PdfImportRegressionTest {
     private static final Logger logger = LoggerFactory.getLogger(PdfImportRegressionTest.class);
     private static final Path DATA_SOURCE = Paths.get("data_source");
     private static final Path CORE_PDF = DATA_SOURCE.resolve("core_book.pdf");
+    private static final Path MSE_PDF = DATA_SOURCE.resolve("miracles_of_the_solar_exalted.pdf");
     private static final String SOURCE_ID = SourceManifest.CORE_SOURCE_ID;
+    private static final Set<String> RESTORED_BUREAUCRACY_CHARMS =
+            Set.of(
+                    "Bureau-Rectifying Method",
+                    "Bureau-Reforming Kata",
+                    "Indolent Official Charm",
+                    "Woe-Capturing Web",
+                    "Omen-Spawning Beast",
+                    "Foul Air of Argument Technique",
+                    "Infinitely-Efficient Register",
+                    "Taboo-Inflicting Diatribe",
+                    "Order-Conferring Action");
     private static final Path REFERENCE_DIR =
             DATA_SOURCE
                     .resolve("reference")
@@ -88,6 +105,7 @@ public class PdfImportRegressionTest {
 
         assertFalse(Files.exists(staleWeapon));
         assertEyeOfTheUnconqueredSunPrerequisite(source);
+        assertRestoredBureaucracyCharms(source);
         assertCharmDescriptionCleanup(source);
         assertEquipmentTags(source);
         assertWeaponTemplates(source);
@@ -148,6 +166,186 @@ public class PdfImportRegressionTest {
         for (Path relative : expected) {
             assertJsonEquals(REFERENCE_DIR.resolve(relative), source.resolve(relative));
         }
+    }
+
+    @Test
+    void testMiraclesImportRegression(@TempDir Path tempDir) throws IOException {
+        assumeTrue(
+                Files.isRegularFile(CORE_PDF) && Files.isRegularFile(MSE_PDF),
+                "Both local PDFs are needed for the Miracles import");
+        Path root = tempDir.resolve("official");
+        var extractor = new PdfExtractor();
+        extractor.importBook(CORE_PDF, SOURCE_ID, root, null);
+        extractor.importBook(MSE_PDF, MseBookImporter.SOURCE_ID, root, null);
+        assertTrue(extractor.isInstalled(MseBookImporter.SOURCE_ID, root));
+
+        Path imported = root.resolve(MseBookImporter.SOURCE_ID);
+        Path core = root.resolve(SOURCE_ID);
+        assertMiraclesCatalog(loadSolarCharms(imported), loadSolarCharms(core));
+        var keywords =
+                JsonParser.parseString(Files.readString(imported.resolve("charms/keywords.json")))
+                        .getAsJsonArray();
+        assertEquals(1, keywords.size());
+        var apocryphal = keywords.get(0).getAsJsonObject();
+        assertEquals("Apocryphal", apocryphal.get("name").getAsString());
+        assertTrue(
+                apocryphal
+                        .get("description")
+                        .getAsString()
+                        .endsWith("an actual Charm of the Solar Exalted."));
+
+        var ids =
+                loadSolarCharms(imported).values().stream()
+                        .map(Charm::getId)
+                        .collect(Collectors.toSet());
+        extractor.importBook(MSE_PDF, MseBookImporter.SOURCE_ID, root, null);
+        assertEquals(
+                ids,
+                loadSolarCharms(imported).values().stream()
+                        .map(Charm::getId)
+                        .collect(Collectors.toSet()));
+
+        Path reference =
+                DATA_SOURCE
+                        .resolve("reference")
+                        .resolve(MseBookImporter.SOURCE_ID)
+                        .resolve(com.vibethema.service.CharmCollection.VERSION);
+        if (Files.isDirectory(reference)) {
+            var expected = jsonPaths(reference);
+            assertEquals(expected, jsonPaths(imported));
+            for (Path relative : expected)
+                assertJsonEquals(reference.resolve(relative), imported.resolve(relative));
+        }
+    }
+
+    private void assertRestoredBureaucracyCharms(Path core) throws IOException {
+        var charms = new CharmJson().read(core.resolve("charms/solar/bureaucracy.json")).charms;
+        var restored =
+                charms.stream()
+                        .filter(c -> RESTORED_BUREAUCRACY_CHARMS.contains(c.getName()))
+                        .toList();
+        assertEquals(
+                RESTORED_BUREAUCRACY_CHARMS,
+                restored.stream().map(Charm::getName).collect(Collectors.toSet()));
+        for (Charm charm : restored) {
+            assertFalse(charm.getFullText().isBlank(), charm.getName());
+            assertTrue(
+                    charm.getImportWarnings() == null || charm.getImportWarnings().isEmpty(),
+                    charm.getName());
+        }
+    }
+
+    private static Map<String, SolarCharm> loadSolarCharms(Path source) throws IOException {
+        var codec = new CharmJson();
+        try (Stream<Path> files = Files.list(source.resolve("charms/solar"))) {
+            var result = new java.util.HashMap<String, SolarCharm>();
+            for (Path file : files.filter(path -> path.toString().endsWith(".json")).toList()) {
+                for (Charm charm : codec.read(file).charms) {
+                    assertNull(result.put(charm.getName(), (SolarCharm) charm), charm.getName());
+                }
+            }
+            return result;
+        }
+    }
+
+    private void assertMiraclesCatalog(
+            Map<String, SolarCharm> charms, Map<String, SolarCharm> core) {
+        assertEquals(83, charms.size());
+        assertEquals(
+                5,
+                charms.values().stream()
+                        .filter(c -> c.getKeywords().contains("Apocryphal"))
+                        .count());
+        var ids = new HashSet<String>();
+        core.values().forEach(c -> ids.add(c.getId()));
+        var contamination =
+                Pattern.compile(
+                        "(?i)\\b(?:Backer:|Keywords:|Prerequisite Charms:|Disclaimer:|EX3\\b|The"
+                                + " backer\\b)");
+        for (SolarCharm charm : charms.values())
+            assertTrue(ids.add(charm.getId()), charm.getName());
+        for (SolarCharm charm : charms.values()) {
+            String description = charm.getFullText();
+            assertTrue(description.length() > 100, charm.getName());
+            assertTrue(description.endsWith(".") || description.endsWith(".”"), charm.getName());
+            assertFalse(contamination.matcher(description).find(), charm.getName());
+            String primaryName = charm.getName().split(" \\(", 2)[0];
+            assertFalse(description.contains("On " + primaryName), charm.getName());
+            if (charm.getPrerequisites() != null) {
+                var prerequisites = new HashSet<String>();
+                charm.getPrerequisites().collectCharmIds(prerequisites);
+                assertTrue(ids.containsAll(prerequisites), charm.getName());
+            }
+        }
+
+        String armed = charms.get("Armed and Ready Discipline").getFullText();
+        assertTrue(armed.startsWith("On each round"));
+        assertTrue(
+                charms.get("Blade-Turning Body Technique")
+                        .getFullText()
+                        .endsWith("Diamond-Body Prana."));
+        String hanging = charms.get("Hanging Judgment Arc").getFullText();
+        assertTrue(hanging.contains("\n\nSpecial activation rules:"));
+        assertTrue(
+                charms.get("Indelible Spoken Script")
+                        .getFullText()
+                        .startsWith("The Lawgiver’s words emblazon"));
+        assertEquals("Supplemental", charms.get("Fetich-Tracing Eye").getType());
+        assertNotNull(charms.get("Victorious Wreath (Against the World Stance)"));
+
+        SolarCharm special =
+                charms.get("Hallowed Bond of Night and Flame (Hallowed Soul and Flesh Merging)");
+        assertEquals(SolarCharm.SPECIAL_GROUP, special.getAbility());
+        assertEquals(3, special.getMinEssence());
+        assertTrue(special.isStorytellerApprovalRequired());
+        assertTrue(special.getFullText().contains("In any case, the merged Exalt"));
+        assertTrue(special.getFullText().endsWith("fall into Initiative Crash."));
+        assertEquals(
+                core.get("Infinitely-Efficient Register").getId(),
+                charms.get("Spectacle-Inciting Order").getPrerequisites().getCharmId());
+
+        var conviction = charms.get("Strength from Conviction Stance").getPrerequisites();
+        assertEquals("anyOf", conviction.getType());
+        assertEquals("bridgeFromOtherAbility", conviction.getOptions().get(1).getType());
+        assertEquals(
+                "countFromAbilities",
+                charms.get("Death-Daring Maneuver").getPrerequisites().getType());
+
+        var data = new CharacterData();
+        data.getAbility(Ability.ARCHERY).set(4);
+        data.essenceProperty().set(2);
+        SolarCharm hangingCharm = charms.get("Hanging Judgment Arc");
+        assertFalse(hangingCharm.isEligible(data));
+        grant(data, core.get("Fiery Arrow Attack"));
+        assertTrue(hangingCharm.isEligible(data));
+
+        SolarCharm storm = charms.get("Storm-Racing Destrier");
+        assertEquals(Map.of("Survival", 3), storm.getAdditionalAbilityMinimums());
+        assertEquals(
+                Map.of("Survival", 5),
+                charms.get("Ash and Storm Aegis").getAdditionalAbilityMinimums());
+        data.getAbility(Ability.RIDE).set(3);
+        grant(data, core.get("Flashing Thunderbolt Steed"));
+        grant(data, core.get("Hardship-Surviving Mendicant Spirit"));
+        data.getAbility(Ability.SURVIVAL).set(2);
+        assertFalse(storm.isEligible(data));
+        data.getAbility(Ability.SURVIVAL).set(3);
+        assertTrue(storm.isEligible(data));
+
+        SolarCharm commander = charms.get("Master and Commander Method");
+        assertEquals(4, commander.getRepurchaseEssence());
+        data.essenceProperty().set(3);
+        assertEquals(
+                1, com.vibethema.model.logic.CharmPurchaseRules.purchaseLimit(commander, data));
+        data.essenceProperty().set(4);
+        assertEquals(
+                2, com.vibethema.model.logic.CharmPurchaseRules.purchaseLimit(commander, data));
+    }
+
+    private static void grant(CharacterData data, Charm charm) {
+        data.addCharm(
+                new PurchasedCharm(
+                        charm.getId(), charm.getName(), charm.getAbility(), charm.getSourceId()));
     }
 
     private static Set<Path> jsonPaths(Path root) throws IOException {
@@ -770,6 +968,11 @@ public class PdfImportRegressionTest {
                     && "0.1.0".equals(refJson.getAsJsonObject().get("version").getAsString())) {
                 correctLegacySpellSnapshot(refJson.getAsJsonObject());
             }
+            if (expected.startsWith(REFERENCE_DIR)
+                    && expected.endsWith("charms/solar/bureaucracy.json")) {
+                compareAgainstLegacyBureaucracySnapshot(
+                        refJson.getAsJsonObject(), actJson.getAsJsonObject());
+            }
 
             // Old named-artifact snapshots stored the rating in the description heading.
             if (actJson.isJsonObject()
@@ -795,6 +998,22 @@ public class PdfImportRegressionTest {
             }
         } catch (IOException e) {
             fail("Failed to read JSON files for comparison: " + e.getMessage());
+        }
+    }
+
+    private static void compareAgainstLegacyBureaucracySnapshot(
+            JsonObject expected, JsonObject actual) {
+        // Older snapshots omit these Core Charms because their metadata uses nonbreaking spaces.
+        // The semantic test covers the restored definitions. Compare all original entries exactly.
+        var snapshotNames =
+                expected.getAsJsonArray("charms").asList().stream()
+                        .map(c -> c.getAsJsonObject().get("name").getAsString())
+                        .collect(Collectors.toSet());
+        var charms = actual.getAsJsonArray("charms");
+        for (int i = charms.size() - 1; i >= 0; i--) {
+            String name = charms.get(i).getAsJsonObject().get("name").getAsString();
+            if (RESTORED_BUREAUCRACY_CHARMS.contains(name) && !snapshotNames.contains(name))
+                charms.remove(i);
         }
     }
 

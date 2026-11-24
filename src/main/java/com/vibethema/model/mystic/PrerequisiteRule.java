@@ -94,6 +94,14 @@ public class PrerequisiteRule {
         return rule;
     }
 
+    public static PrerequisiteRule bridgeFromOtherAbility(String primaryAbility, int count) {
+        PrerequisiteRule rule = new PrerequisiteRule();
+        rule.type = "bridgeFromOtherAbility";
+        rule.abilities = List.of(primaryAbility);
+        rule.count = count;
+        return rule;
+    }
+
     public static PrerequisiteRule predicate(String predicate, int count) {
         PrerequisiteRule rule = new PrerequisiteRule();
         rule.type = "countMatchingPredicate";
@@ -201,6 +209,8 @@ public class PrerequisiteRule {
             case "countOf" -> countDistinctOwned(data, charmIds) >= count;
             case "countFromAbilities" -> countFromAbilities(data) >= count;
             case "countFromSingleAbility" -> maxDistinctOwnedInOneAbility(data) >= count;
+            case "bridgeFromOtherAbility" ->
+                    bridgeCharmCount(data, false) >= getRequiredCount(data);
             // Principle matching is deliberately deferred to the purchase UI/storyteller.
             case "countMatchingPredicate" -> countMatchingPredicate(data) >= count;
             default -> false;
@@ -225,6 +235,7 @@ public class PrerequisiteRule {
             case "countOf" -> countOfDiscountable(data, charmIds) >= count;
             case "countFromAbilities" -> countFromAbilitiesDiscountable(data) >= count;
             case "countFromSingleAbility" -> singleAbilityDiscountable(data) >= count;
+            case "bridgeFromOtherAbility" -> bridgeCharmCount(data, true) >= getRequiredCount(data);
             case "countMatchingPredicate" -> isAbilityCasteOrFavored(data);
             default -> false;
         };
@@ -245,9 +256,35 @@ public class PrerequisiteRule {
             case "countOf" -> countDistinctOwned(data, charmIds);
             case "countFromAbilities" -> countFromAbilities(data);
             case "countFromSingleAbility" -> maxDistinctOwnedInOneAbility(data);
+            case "bridgeFromOtherAbility" -> bridgeCharmCount(data, false);
             case "countMatchingPredicate" -> countMatchingPredicate(data);
             default -> 0;
         };
+    }
+
+    public int getRequiredCount(CharacterData data) {
+        if (!"bridgeFromOtherAbility".equals(type) || abilities == null || abilities.isEmpty()) {
+            return count;
+        }
+        String primary = abilities.getFirst();
+        if (!isDiscountableAbility(data, primary)) return count;
+        return primary.equalsIgnoreCase(data.supernalAbilityProperty().get())
+                ? count / 2
+                : (count + 1) / 2;
+    }
+
+    private int bridgeCharmCount(CharacterData data, boolean discountable) {
+        Map<Ability, Set<String>> byAbility = new java.util.EnumMap<>(Ability.class);
+        for (PurchasedCharm charm : data.getUnlockedCharms()) {
+            Ability ability = Ability.fromString(charm.ability());
+            if (ability == null
+                    || ability == Ability.MARTIAL_ARTS
+                    || ability == Ability.INTEGRITY
+                    || abilities.contains(ability.getDisplayName())) continue;
+            if (discountable && !isDiscountableAbility(data, ability.getDisplayName())) continue;
+            byAbility.computeIfAbsent(ability, ignored -> new HashSet<>()).add(charm.id());
+        }
+        return byAbility.values().stream().mapToInt(Set::size).max().orElse(0);
     }
 
     private int countMatchingPredicate(CharacterData data) {

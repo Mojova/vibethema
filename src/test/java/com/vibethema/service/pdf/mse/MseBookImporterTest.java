@@ -4,15 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.vibethema.service.CharmDataService;
 import com.vibethema.service.PdfExtractor;
-import com.vibethema.service.SourceManifest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -39,14 +38,7 @@ class MseBookImporterTest {
                                 "On the Apocryphal Keyword",
                                 "This commentary belongs outside the definition."));
 
-        var extractor = new PdfExtractor();
-        Path root = directory.resolve("official");
-        extractor.importBook(pdf, SOURCE_ID, root, null);
-
-        assertTrue(extractor.isInstalled(SOURCE_ID, root));
-        var manifest = SourceManifest.readFrom(root.resolve(SOURCE_ID));
-        assertEquals(TITLE, manifest.displayName);
-        assertEquals(List.of("SOLAR"), manifest.exaltTypes);
+        extractKeyword(pdf, directory.resolve("official").resolve(SOURCE_ID));
         assertEquals("The keyword describes an optional non-canonical rule.", loadDefinition());
     }
 
@@ -57,33 +49,39 @@ class MseBookImporterTest {
                         "New Keyword: Apocryphal: This is an optional rule.",
                         "On the Apocryphal Keyword");
         Path root = directory.resolve("official");
-        var extractor = new PdfExtractor();
         Path wrongBook = createPdf("A Different Book", definition);
-        assertThrows(
-                IOException.class, () -> extractor.importBook(wrongBook, SOURCE_ID, root, null));
+        try (var document = Loader.loadPDF(wrongBook.toFile())) {
+            assertThrows(IOException.class, () -> new MseBookImporter().validatePdf(document));
+        }
         assertFalse(Files.exists(root.resolve(SOURCE_ID)));
 
-        extractor.importBook(createPdf(TITLE, definition), SOURCE_ID, root, null);
-        Path keywordFile = root.resolve(SOURCE_ID).resolve(KEYWORDS_FILE);
+        Path output = root.resolve(SOURCE_ID);
+        extractKeyword(createPdf(TITLE, definition), output);
+        Path keywordFile = output.resolve(KEYWORDS_FILE);
         String installed = Files.readString(keywordFile);
         Path missingDefinition = createPdf(TITLE, List.of("On the Apocryphal Keyword"));
         IOException failure =
-                assertThrows(
-                        IOException.class,
-                        () -> extractor.importBook(missingDefinition, SOURCE_ID, root, null));
+                assertThrows(IOException.class, () -> extractKeyword(missingDefinition, output));
         assertTrue(failure.getMessage().contains("page 5"));
         assertEquals(installed, Files.readString(keywordFile));
     }
 
     @Test
-    void importsApocryphalFromTheLocalSupplementPdf() throws IOException {
-        Path pdf = Path.of("data_source/miracles_of_the_solar_exalted.pdf");
-        assumeTrue(Files.isRegularFile(pdf), "Local Miracles PDF is unavailable");
-        new PdfExtractor().importBook(pdf, SOURCE_ID, directory.resolve("official"), null);
+    void requiresAnInstalledCoreBook() throws IOException {
+        Path pdf = createPdf(TITLE, List.of());
+        Path root = directory.resolve("official");
+        IOException failure =
+                assertThrows(
+                        IOException.class,
+                        () -> new PdfExtractor().importBook(pdf, SOURCE_ID, root, null));
+        assertTrue(failure.getMessage().contains("Import Exalted Third Edition Core before"));
+        assertFalse(Files.exists(root.resolve(SOURCE_ID)));
+    }
 
-        String description = loadDefinition();
-        assertTrue(description.contains("keyword is non-canonical"));
-        assertTrue(description.endsWith("an actual Charm of the Solar Exalted."));
+    private static void extractKeyword(Path pdf, Path output) throws IOException {
+        try (var document = Loader.loadPDF(pdf.toFile())) {
+            MseBookImporter.extractKeyword(document, output);
+        }
     }
 
     private String loadDefinition() {
@@ -103,7 +101,7 @@ class MseBookImporterTest {
     private Path createPdf(String title, List<String> keywordPage) throws IOException {
         Path pdf = Files.createTempFile(directory, "mse-", ".pdf");
         try (var document = new PDDocument()) {
-            for (int i = 0; i < 6; i++) document.addPage(new PDPage());
+            for (int i = 0; i < MseCharmPages.LAST_PDF_PAGE; i++) document.addPage(new PDPage());
             writeLines(document, 2, List.of(title));
             writeLines(document, 5, keywordPage);
             document.save(pdf.toFile());

@@ -106,17 +106,21 @@ public class CharmDetailsViewModel implements ViewModel {
 
         String prereqStr = describePrerequisites(c.getPrerequisites());
 
-        String baseReqs =
-                "Evocation".equals(filterType.get())
-                        ? "Mins: Ess " + c.getMinEssence() + "\nPrereqs: " + prereqStr
-                        : "Mins: "
-                                + c.getAbility()
-                                + " "
-                                + c.getMinAbility()
-                                + ", Ess: "
-                                + c.getMinEssence()
-                                + "\nPrereqs: "
-                                + prereqStr;
+        if (CharmPurchaseRules.requiresStorytellerApproval(c)) prereqStr = "Storyteller approval";
+        List<String> minimums = new ArrayList<>();
+        if (!"Evocation".equals(filterType.get())
+                && !(c instanceof SolarCharm solar && solar.isSpecial())) {
+            minimums.add(c.getAbility() + " " + c.getMinAbility());
+        }
+        if (c instanceof SolarCharm solar) {
+            solar.getAdditionalAbilityMinimums()
+                    .forEach((name, rating) -> minimums.add(name + " " + rating));
+        }
+        minimums.add("Essence " + c.getMinEssence());
+        String baseReqs = "Mins: " + String.join(", ", minimums) + "\nPrereqs: " + prereqStr;
+        if (c instanceof SolarCharm solar && solar.getRepurchaseEssence() != null) {
+            baseReqs += "\nRepurchase: Essence " + solar.getRepurchaseEssence();
+        }
 
         if (c.getImportWarnings() != null && !c.getImportWarnings().isEmpty()) {
             baseReqs = "⚠️ WARNING: Problematic Import\n" + baseReqs;
@@ -159,6 +163,8 @@ public class CharmDetailsViewModel implements ViewModel {
                 yield "Any " + rule.getCount() + " Charms from " + from;
             }
             case "countFromSingleAbility" -> "Any " + rule.getCount() + " Charms from one Ability";
+            case "bridgeFromOtherAbility" ->
+                    "Any " + rule.getRequiredCount(data) + " Charms from one other Ability";
             case "countMatchingPredicate" -> {
                 String predicate = rule.getPredicate();
                 String casteFavoredPrefix = "abilityIsCasteOrFavored:";
@@ -212,7 +218,11 @@ public class CharmDetailsViewModel implements ViewModel {
             purchaseBtnVisible.set(true);
             refundBtnVisible.set(false);
         } else {
-            purchaseBtnText.set(eligible ? "Purchase " + term : "Requirements Not Met");
+            String action =
+                    CharmPurchaseRules.requiresStorytellerApproval(c)
+                            ? "Approve and Purchase "
+                            : "Purchase ";
+            purchaseBtnText.set(eligible ? action + term : "Requirements Not Met");
             purchaseBtnDisabled.set(!eligible);
             purchaseBtnStyle.set(eligible ? "-fx-base: #d4af37;" : "-fx-base: #444444;");
             purchaseBtnVisible.set(true);
@@ -227,12 +237,27 @@ public class CharmDetailsViewModel implements ViewModel {
         boolean owned = data.hasCharm(c.getId());
 
         if ((!owned || stackable) && CharmPurchaseRules.canPurchase(c, data)) {
-            data.addCharm(
-                    new PurchasedCharm(c.getId(), c.getName(), c.getAbility(), c.getSourceId()));
+            if (CharmPurchaseRules.requiresStorytellerApproval(c)) {
+                Messenger.publish(
+                        "approve_charm_purchase",
+                        new Object[] {c.getName(), (Runnable) () -> purchase(c)});
+                return;
+            }
+            purchase(c);
+            return;
         } else if (owned && !stackable) {
             data.removeCharm(c.getId());
         }
         updateButtonStates(c);
+        Messenger.publish("refresh_all_ui");
+    }
+
+    private void purchase(Charm charm) {
+        if (!CharmPurchaseRules.canPurchase(charm, data)) return;
+        data.addCharm(
+                new PurchasedCharm(
+                        charm.getId(), charm.getName(), charm.getAbility(), charm.getSourceId()));
+        updateButtonStates(charm);
         Messenger.publish("refresh_all_ui");
     }
 

@@ -290,12 +290,14 @@ public class CharmTreeViewModel implements ViewModel {
         boolean owned = data.hasCharm(c.getId());
 
         if ((!owned || stackable) && CharmPurchaseRules.canPurchase(c, data)) {
-            Messenger.publish(
-                    "RECORD_UNDO_CHECKPOINT",
-                    new CheckpointRequest(
-                            "Charms", "Purchase Charm: " + c.getName(), "charm_" + c.getId()));
-            data.addCharm(
-                    new PurchasedCharm(c.getId(), c.getName(), c.getAbility(), c.getSourceId()));
+            if (CharmPurchaseRules.requiresStorytellerApproval(c)) {
+                Messenger.publish(
+                        "approve_charm_purchase",
+                        new Object[] {c.getName(), (Runnable) () -> purchase(c)});
+                return;
+            }
+            purchase(c);
+            return;
         } else if (owned && !stackable) {
             Messenger.publish(
                     "RECORD_UNDO_CHECKPOINT",
@@ -303,6 +305,18 @@ public class CharmTreeViewModel implements ViewModel {
                             "Charms", "Refund Charm: " + c.getName(), "charm_" + c.getId()));
             data.removeCharm(c.getId());
         }
+        Messenger.publish("refresh_all_ui");
+    }
+
+    private void purchase(Charm charm) {
+        if (!CharmPurchaseRules.canPurchase(charm, data)) return;
+        Messenger.publish(
+                "RECORD_UNDO_CHECKPOINT",
+                new CheckpointRequest(
+                        "Charms", "Purchase Charm: " + charm.getName(), "charm_" + charm.getId()));
+        data.addCharm(
+                new PurchasedCharm(
+                        charm.getId(), charm.getName(), charm.getAbility(), charm.getSourceId()));
         Messenger.publish("refresh_all_ui");
     }
 

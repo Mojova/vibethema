@@ -1,6 +1,7 @@
 package com.vibethema.viewmodel.charms;
 
 import com.vibethema.model.*;
+import com.vibethema.model.mystic.SolarCharm;
 import com.vibethema.model.traits.*;
 import com.vibethema.service.CharmDataService;
 import de.saxsys.mvvmfx.ViewModel;
@@ -44,7 +45,22 @@ public class CharmsViewModel implements ViewModel {
                     filterOptions.add(abil.getDisplayName());
                 }
             }
+            refreshSpecialOption();
             if (!filterOptions.isEmpty()) selectedFilterValue.set(filterOptions.get(0));
+        }
+    }
+
+    public void refreshSpecialOption() {
+        if (!"Ability".equals(filterType.get())) return;
+        String group = SolarCharm.SPECIAL_GROUP;
+        if (charmDataService
+                .loadCharmsForAbility(group, data.exaltTypeProperty().get())
+                .isEmpty()) {
+            if (filterOptions.remove(group) && group.equals(selectedFilterValue.get())) {
+                selectedFilterValue.set(filterOptions.getFirst());
+            }
+        } else if (!filterOptions.contains(group)) {
+            filterOptions.add(group);
         }
     }
 

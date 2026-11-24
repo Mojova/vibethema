@@ -389,6 +389,24 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
                 });
 
         addObserver(
+                "approve_charm_purchase",
+                (name, payload) -> {
+                    String charm = (String) payload[0];
+                    Runnable purchase = (Runnable) payload[1];
+                    Alert alert =
+                            new Alert(
+                                    Alert.AlertType.CONFIRMATION,
+                                    "Confirm that the Storyteller approved learning " + charm + ".",
+                                    ButtonType.OK,
+                                    ButtonType.CANCEL);
+                    alert.setTitle("Storyteller Approval");
+                    applyDialogStyle(alert);
+                    alert.showAndWait()
+                            .filter(ButtonType.OK::equals)
+                            .ifPresent(response -> purchase.run());
+                });
+
+        addObserver(
                 "show_error_alert",
                 (name, payload) -> {
                     if (payload != null && payload.length > 0) {

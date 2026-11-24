@@ -809,6 +809,7 @@ public class MainViewModel implements ViewModel {
 
     public void refreshImportStatus() {
         charmDataService.invalidateIndex();
+        charmViewModels.values().forEach(CharmsViewModel::refreshSpecialOption);
         meritService.invalidateCache();
         loadTagDescriptions();
         loadKeywords();

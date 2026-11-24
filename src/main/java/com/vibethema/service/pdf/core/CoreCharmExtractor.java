@@ -49,6 +49,10 @@ public final class CoreCharmExtractor {
     private static final Pattern MINIMUMS =
             Pattern.compile("Mins: (.*?) (\\d+), Essence (\\d+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern COST = Pattern.compile("Cost: (.*?);");
+    private static final Pattern METADATA_LINE =
+            Pattern.compile(
+                    "(?m)^(?:Cost|Mins|Type|Keywords|Duration|Prerequisite"
+                            + " Charms):[^\\r\\n]*\\x{00a0}[^\\r\\n]*");
 
     private final String sourceId;
     private final Path output;
@@ -103,6 +107,13 @@ public final class CoreCharmExtractor {
     }
 
     private static String cleanSection(String text) {
+        // Certain Core metadata blocks use nonbreaking spaces, including around both
+        // labels in a combined Cost/Mins line. Normalize these before splitting Charms.
+        text =
+                METADATA_LINE
+                        .matcher(text)
+                        .replaceAll(match ->
+                                Matcher.quoteReplacement(match.group().replace('\u00a0', ' ')));
         // Pre-process: Strip Core Book page-junk blocks before splitting
         // Patterns: "[Header/Chapter]\nEX3\n[Page#]" or similar
         return text.replaceAll(

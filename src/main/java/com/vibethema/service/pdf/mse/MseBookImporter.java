@@ -51,8 +51,13 @@ public final class MseBookImporter implements BookPdfImporter {
     }
 
     @Override
+    public List<String> requiredSources() {
+        return List.of(SourceManifest.CORE_SOURCE_ID);
+    }
+
+    @Override
     public void validatePdf(PDDocument document) throws IOException {
-        if (document.getNumberOfPages() < KEYWORD_PAGE
+        if (document.getNumberOfPages() < MseCharmPages.LAST_PDF_PAGE
                 || !compact(readPage(document, TITLE_HEADER_PAGE)).contains(compact(TITLE))) {
             throw new IOException("Please select the " + TITLE + " PDF.");
         }
@@ -65,7 +70,14 @@ public final class MseBookImporter implements BookPdfImporter {
             Map<String, Path> dependencies,
             DoubleConsumer progress)
             throws IOException {
-        progress.accept(0.5);
+        progress.accept(0.15);
+        extractKeyword(document, output);
+        progress.accept(0.35);
+        MseCharmExtractor.extract(
+                document, dependencies.get(SourceManifest.CORE_SOURCE_ID), output);
+    }
+
+    static void extractKeyword(PDDocument document, Path output) throws IOException {
         var match = APOCRYPHAL_DEFINITION.matcher(readPage(document, KEYWORD_PAGE));
         String description =
                 match.find()
@@ -91,6 +103,7 @@ public final class MseBookImporter implements BookPdfImporter {
         try (var reader = Files.newBufferedReader(sourceDirectory.resolve(KEYWORDS_FILE))) {
             List<Keyword> keywords = GSON.fromJson(reader, KEYWORD_LIST);
             if (keywords != null && keywords.stream().anyMatch(MseBookImporter::isApocryphal)) {
+                MseCharmExtractor.validateCatalog(sourceDirectory);
                 return;
             }
         } catch (JsonParseException e) {

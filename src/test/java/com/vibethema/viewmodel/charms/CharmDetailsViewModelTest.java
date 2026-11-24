@@ -145,6 +145,35 @@ public class CharmDetailsViewModelTest {
     }
 
     @Test
+    void specialCharmRequiresConfirmationFromBothPurchaseControls() {
+        CharacterData character = new CharacterData();
+        character.essenceProperty().set(3);
+        SolarCharm charm = createBasicCharm("special", "Special Charm");
+        charm.setAbility(SolarCharm.SPECIAL_GROUP);
+        charm.setMinEssence(3);
+        charm.setStorytellerApprovalRequired(true);
+        var details = new CharmDetailsViewModel(character, dataService, new HashMap<>());
+        var tree = new CharmTreeViewModel(character, dataService, new HashMap<>());
+        details.selectedCharmProperty().set(charm);
+        tree.selectedCharmProperty().set(charm);
+        var approvals = new java.util.ArrayList<Runnable>();
+        NotificationObserver observer = (name, payload) -> approvals.add((Runnable) payload[1]);
+        Messenger.subscribe("approve_charm_purchase", observer);
+        try {
+            assertTrue(details.detailReqsProperty().get().contains("Storyteller approval"));
+            assertFalse(details.detailReqsProperty().get().contains("Special 0"));
+            details.togglePurchase();
+            tree.togglePurchase();
+            assertEquals(2, approvals.size());
+            assertFalse(character.hasCharm(charm.getId()));
+            approvals.forEach(Runnable::run);
+            assertEquals(1, character.getCharmCount(charm.getId()));
+        } finally {
+            Messenger.unsubscribe("approve_charm_purchase", observer);
+        }
+    }
+
+    @Test
     void testPurchaseToggleCallsRemove() {
         SolarCharm c = createBasicCharm("C1", "Test");
         when(data.hasCharm("C1")).thenReturn(true);
