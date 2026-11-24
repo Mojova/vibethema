@@ -13,6 +13,8 @@ import java.util.List;
 
 /** Metadata describing one imported book or official data collection. */
 public class SourceManifest {
+    public static final String CORE_SOURCE_ID = "exalted-3e-core";
+    public static final String CORE_DISPLAY_NAME = "Exalted Third Edition Core";
     public static final int CURRENT_SCHEMA_VERSION = 2;
     public String sourceId;
     public String displayName;
@@ -36,7 +38,7 @@ public class SourceManifest {
 
     public static SourceManifest coreBook() {
         SourceManifest manifest =
-                new SourceManifest("exalted-3e-core", "Exalted Third Edition Core", "3e", "core");
+                new SourceManifest(CORE_SOURCE_ID, CORE_DISPLAY_NAME, "3e", "core");
         manifest.exaltTypes.add("SOLAR");
         return manifest;
     }

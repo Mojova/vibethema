@@ -105,8 +105,10 @@ mvn compile exec:java \
 ```
 
 - **Arg 1**: Path to the Exalted 3e Core PDF.
-- **Arg 2**: Source ID for the imported book.
-- **Arg 3**: Output root; the importer writes to `<output root>/<source ID>/`.
+- **Arg 2** selects a supported book by source ID. Use `exalted-3e-core` for the Core Book.
+- **Arg 3** sets the output root. The importer writes to `<output root>/<source ID>/`.
+
+Pass just the PDF path to install the Core Book in the application's official data directory.
 
 The tool will print a summary of all extracted Charms, Spells, and Equipment tags after completion.
 

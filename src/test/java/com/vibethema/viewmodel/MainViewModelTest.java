@@ -303,10 +303,23 @@ public class MainViewModelTest {
             // Mock returns true
             receivedMessage.set(null);
             when(systemDataService.isCoreDataImported()).thenReturn(true);
+            Keyword keyword = new Keyword();
+            keyword.setName("New Keyword");
+            keyword.setDescription("Imported Charm keyword");
+            when(charmDataService.loadKeywords()).thenReturn(List.of(keyword));
+            when(equipmentService.loadEquipmentTags())
+                    .thenReturn(
+                            Map.of(
+                                    "weapon",
+                                    List.of(
+                                            new EquipmentDataService.Tag(
+                                                    "New Tag", "Imported equipment tag"))));
             viewModel.refreshImportStatus();
 
             assertTrue(viewModel.coreDataImportedProperty().get());
             assertEquals("refresh_all_ui", receivedMessage.get());
+            assertEquals("Imported Charm keyword", viewModel.getKeywordDefs().get("New Keyword"));
+            assertEquals("Imported equipment tag", viewModel.getTagDescriptions().get("New Tag"));
         } finally {
             Messenger.unsubscribe("refresh_all_ui", observer);
         }

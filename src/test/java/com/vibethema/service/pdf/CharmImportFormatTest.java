@@ -65,11 +65,11 @@ class CharmImportFormatTest {
         String previous = System.getProperty("vibethema.data.dir");
         System.setProperty("vibethema.data.dir", directory.toString());
         try {
-            Path source = directory.resolve("official/exalted-3e-core");
             new PdfExtractor()
-                    .extractAll(
-                            pdf.toFile(),
-                            new ImportContext(SourceManifest.coreBook(), source),
+                    .importBook(
+                            pdf,
+                            SourceManifest.CORE_SOURCE_ID,
+                            directory.resolve("official"),
                             null);
             CharmDataService service = new CharmDataService();
             assertTrue(new SystemDataService().isCoreDataImported());

@@ -21,6 +21,11 @@ The model is organized into logical, functional sub-packages. `CharacterData` se
 **Key Concepts:**
 - **`CharacterData`**: The "Source of Truth". Uses composition to delegate to sub-models.
 - **`CharacterMode`**: Distinguishes between `CREATION` (BP-based) and `EXPERIENCED` (XP-based) states. This affects UI constraints and field locking.
+- **Creation profile**: The Stats tab offers Standard Solar and Experienced Solar profiles at creation.
+  The latter starts at Essence 2 with 13 Merit dots, 20 Charms, and 18 bonus points.
+- **Experience accounting**: The footer and Experience tab share the same status. Advancement above the
+  creation snapshot records its regular and Solar XP split when acquired. The Experience tab also
+  accepts manual XP expenditures. The printed character sheet leaves XP fields blank for manual use.
 - **Creation validation**: `CreationValidator` returns immutable, coded issues. It validates the free pools,
   identity choices, Favored minimums, valid Specialties, both Intimacy polarities, the Limit Trigger, and
   Terrestrial initiation choices. Merit allocation allows up to ten free dots. The catalog-aware overload
@@ -97,7 +102,7 @@ The project strictly follows the **Model-View-ViewModel (MVVM)** pattern using t
 - **`SystemDataService`**: Checks for core book data presence.
 - **`PathService`**: Provides standard, platform-specific paths for app data and config.
 - **`UserPreferencesService`**: Manages persistent user settings (Paper Size, Base Theme).
-- **`PdfExtractor`**: Coordinator for the multi-book import system.
+- **`PdfExtractor`**: Coordinates registered PDF book imports and checks catalog dependencies.
 - **`PdfExportService`**: Exports character and charms to formatted PDF sheets.
 - **`EquipmentDialogService`**: Provides MVVM-based dialogs for adding/editing equipment.
 
@@ -110,9 +115,11 @@ The project strictly follows the **Model-View-ViewModel (MVVM)** pattern using t
 The PDF extraction system is designed for high-fidelity parsing of official Exalted 3e rulebooks and supplements.
 
 ### Extraction Pipeline
-1.  **Input**: Core Book PDF and its `ImportContext`.
-2.  **Coordination**: `PdfExtractor` runs the Core section parsers. `SourceInstaller` stages the
-    output and replaces the installed source after validation.
+1.  **Input**: A PDF, a source ID from `PdfBookRegistry`, and the target catalog root.
+2.  **Coordination**: `PdfExtractor` checks required sources in the target catalog and dispatches
+    to the selected `BookPdfImporter`. `SourceInstaller` stages the output and replaces the
+    installed source after validation. `CoreBookImporter` owns the Core page ranges and runs
+    the Core section parsers.
     Core imports also use `CoreAnimaExtractor` for printed pages 175-177 (PDF pages 176-178),
     writing `anima/anima.json` beneath the source directory. Its `animaAbilities` array contains
     one universal Solar group, an Anima Levels group, and five caste groups, with stable source-aware IDs, `exaltTypes`,
@@ -145,7 +152,7 @@ To ensure parsing logic remains consistent without committing copyrighted materi
 - **Logic**: The test reimports into a temporary directory, always runs semantic extraction assertions when the local PDF exists, and compares snapshots when `reference/<source-id>/<format-version>/` exists. It checks the complete set of JSON paths and uses Gson's logical equality for content. The known corrections to the legacy spell snapshots are applied in memory.
 - **Reference data**: `reference/` directory contains "known good" JSONs: do not modify these under any circumstances. The user is the only one allowed to modify these files.
 - **Manual Extraction**: Use `com.vibethema.util.PdfImportTool` to run the extraction process from the command line and inspect the resulting JSON data.
-    - Usage: `mvn compile exec:java -Dexec.mainClass="com.vibethema.util.PdfImportTool" -Dexec.args="<pdf-path> [output-dir]"`
+    - Usage: `mvn compile exec:java -Dexec.mainClass="com.vibethema.util.PdfImportTool" -Dexec.args="<pdf-path> exalted-3e-core <output-root>"`
 - **Debugging & Scratch Tools**: For low-level extraction troubleshooting, see `com.vibethema.scratch`:
     - `ExtractDebug`: A hardcoded shortcut to run the `PdfExtractor` and save results to `debug_output`.
     - `DumpText`: Dumps raw, unparsed text from specific PDF pages to a text file. Useful for verifying bracketed text or sidebar markers in the raw stream.
@@ -217,6 +224,7 @@ The application must be fully accessible to screen readers (VoiceOver, NVDA).
 4. **Logging**: Use SLF4J: `private static final Logger logger = LoggerFactory.getLogger(ClassName.class);`
 5. **Architecture**: Always check if a change requires a new View-ViewModel pair.
 6. **Character Mode Constraints**: When a character is in `EXPERIENCED` mode, certain fields (Caste, Supernal Ability) should be visually locked (represented by labels instead of ComboBoxes) to prevent core identity changes after creation.
+   **Essence is a manual choice in experienced mode.** Players and Storytellers may set it at their discretion, including outside the Core rulebook’s XP thresholds. Any XP threshold display should be advisory and allow manual edits at every XP balance.
 7. **Formatting**: Always run `./scripts/format.sh` before committing to ensure consistent style and optimized imports.
 8. **Update this file**: Keep this documentation synchronized with architecture changes.
 9. **Commits**: Descriptive messages with logical task breakdown.

@@ -17,7 +17,6 @@ import com.vibethema.service.CharmDataService;
 import com.vibethema.service.CharmJson;
 import com.vibethema.service.DefinitionId;
 import com.vibethema.service.EquipmentDataService;
-import com.vibethema.service.ImportContext;
 import com.vibethema.service.PdfExtractor;
 import com.vibethema.service.SourceManifest;
 import com.vibethema.service.pdf.core.CoreSpellExtractor;
@@ -44,7 +43,7 @@ public class PdfImportRegressionTest {
     private static final Logger logger = LoggerFactory.getLogger(PdfImportRegressionTest.class);
     private static final Path DATA_SOURCE = Paths.get("data_source");
     private static final Path CORE_PDF = DATA_SOURCE.resolve("core_book.pdf");
-    private static final String SOURCE_ID = "exalted-3e-core";
+    private static final String SOURCE_ID = SourceManifest.CORE_SOURCE_ID;
     private static final Path REFERENCE_DIR =
             DATA_SOURCE
                     .resolve("reference")
@@ -77,9 +76,10 @@ public class PdfImportRegressionTest {
         Files.writeString(staleWeapon, "{}");
 
         // Reimport over a catalog containing an old definition.
-        extractor.extractAll(
-                CORE_PDF.toFile(),
-                new ImportContext(SourceManifest.coreBook(), source),
+        extractor.importBook(
+                CORE_PDF,
+                SOURCE_ID,
+                source.getParent(),
                 progress -> {
                     // Log progress occasionally
                     if (progress % 0.2 < 0.01)

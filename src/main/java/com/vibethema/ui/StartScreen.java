@@ -1,5 +1,7 @@
 package com.vibethema.ui;
 
+import com.vibethema.service.SourceManifest;
+import com.vibethema.service.pdf.PdfBookRegistry;
 import com.vibethema.viewmodel.MainViewModel;
 import com.vibethema.viewmodel.StartScreenViewModel;
 import com.vibethema.viewmodel.util.Messenger;
@@ -128,8 +130,13 @@ public class StartScreen extends StackPane implements JavaView<StartScreenViewMo
         Messenger.subscribe(
                 "request_import_pdf",
                 (name, payload) -> {
-                    PdfImportHelper.importCorePdf(
+                    var core =
+                            PdfBookRegistry.standard()
+                                    .find(SourceManifest.CORE_SOURCE_ID)
+                                    .orElseThrow();
+                    PdfImportHelper.importBook(
                             getScene().getWindow(),
+                            core,
                             () -> {
                                 Platform.runLater(() -> viewModel.refreshStatus());
                             });

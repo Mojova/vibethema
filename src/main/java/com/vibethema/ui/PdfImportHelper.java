@@ -1,11 +1,9 @@
 package com.vibethema.ui;
 
-import com.vibethema.service.ImportContext;
 import com.vibethema.service.PathService;
 import com.vibethema.service.PdfExtractor;
-import com.vibethema.service.SourceManifest;
+import com.vibethema.service.pdf.BookPdfImporter;
 import java.io.File;
-import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -25,20 +23,21 @@ import org.slf4j.LoggerFactory;
 public class PdfImportHelper {
     private static final Logger logger = LoggerFactory.getLogger(PdfImportHelper.class);
 
-    public static void importCorePdf(Window owner, Runnable onComplete) {
+    public static void importBook(Window owner, BookPdfImporter book, Runnable onComplete) {
         FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Select Exalted Core 3e PDF");
+        fileChooser.setTitle("Select " + book.displayName() + " PDF");
         fileChooser
                 .getExtensionFilters()
                 .add(new FileChooser.ExtensionFilter("PDF Files", "*.pdf"));
         File file = fileChooser.showOpenDialog(owner);
 
         if (file != null) {
-            showImportProgress(owner, file, onComplete);
+            showImportProgress(owner, file, book, onComplete);
         }
     }
 
-    private static void showImportProgress(Window owner, File pdfFile, Runnable onComplete) {
+    private static void showImportProgress(
+            Window owner, File pdfFile, BookPdfImporter book, Runnable onComplete) {
         Stage progressStage = new Stage();
         progressStage.initModality(Modality.WINDOW_MODAL);
         progressStage.initOwner(owner);
@@ -62,29 +61,23 @@ public class PdfImportHelper {
                 new Task<>() {
                     @Override
                     protected Void call() throws Exception {
-                        PdfExtractor extractor = new PdfExtractor();
-                        SourceManifest manifest = SourceManifest.coreBook();
-                        ImportContext context =
-                                new ImportContext(
-                                        manifest,
-                                        PathService.getOfficialSourcePath(manifest.sourceId));
-                        extractor.extractAll(
-                                pdfFile,
-                                context,
-                                progress -> {
-                                    Platform.runLater(() -> progressBar.setProgress(progress));
-                                });
+                        new PdfExtractor()
+                                .importBook(
+                                        pdfFile.toPath(),
+                                        book.sourceId(),
+                                        PathService.getOfficialSourcesPath(),
+                                        progress -> updateProgress(progress, 1));
                         return null;
                     }
                 };
+        progressBar.progressProperty().bind(task.progressProperty());
 
         task.setOnSucceeded(e -> {
             progressStage.close();
             Alert alert =
                     new Alert(
                             Alert.AlertType.INFORMATION,
-                            "Import complete. Core data, named artifacts, and Evocations are"
-                                    + " available.",
+                            "Import complete. " + book.displayName() + " data is available.",
                             ButtonType.OK);
             alert.showAndWait();
             if (onComplete != null) {
@@ -95,7 +88,7 @@ public class PdfImportHelper {
         task.setOnFailed(e -> {
             progressStage.close();
             Throwable ex = task.getException();
-            logger.error("Core Book import failed", ex);
+            logger.error("{} import failed", book.displayName(), ex);
             Alert alert =
                     new Alert(
                             Alert.AlertType.ERROR,

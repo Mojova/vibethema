@@ -163,11 +163,13 @@ size is A4 and the default base theme is Dark.
 
 ## PDF import/export
 
-`PdfExtractor` coordinates PDFBox extraction and shares named page ranges between preflight and extraction.
-`SourceInstaller` stages and publishes the catalog. The specialized extractors live under `service/pdf/core`.
+`PdfBookRegistry` lists the book importers available to the app and CLI. `PdfExtractor` opens the PDF and
+checks declared dependencies in the target catalog. `SourceInstaller` stages and publishes each source.
+`CoreBookImporter` owns Core PDF validation, page ranges, section order, and output validation.
+The Core section extractors live under `service/pdf/core`.
 
 `CoreCharmExtractor` finds Charm sections and delegates metadata parsing, description cleanup, prerequisite
-resolution, and JSON writing. It passes the Solar Charm IDs back to `PdfExtractor` for named artifact import.
+resolution, and JSON writing. It passes the Solar Charm IDs back to `CoreBookImporter` for named artifact import.
 Charm IDs are stable UUID v3-style values derived from source, kind, native owner, name, and Ability. Spells and
 equipment also use deterministic UUID-based identities. Never invent or hardcode imported Charm IDs.
 
@@ -177,7 +179,7 @@ JSON must not be committed. `PdfImportTool` provides a headless extraction path:
 ```bash
 mvn compile exec:java \
   -Dexec.mainClass="com.vibethema.util.PdfImportTool" \
-  -Dexec.args="/path/to/Ex3_Core.pdf ./debug_import"
+  -Dexec.args="/path/to/Ex3_Core.pdf exalted-3e-core ./debug_import"
 ```
 
 `PdfExportService` exports the character sheet and a charms/spells PDF using the bundled `interactive_sheet.pdf`, user

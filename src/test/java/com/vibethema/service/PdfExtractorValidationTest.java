@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.vibethema.service.pdf.core.CoreBookImporter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,7 +22,7 @@ class PdfExtractorValidationTest {
         try (PDDocument document = new PDDocument()) {
             for (int i = 0; i < 10; i++) document.addPage(new PDPage());
 
-            assertThrows(IOException.class, () -> PdfExtractor.validateCorePdf(document));
+            assertThrows(IOException.class, () -> new CoreBookImporter().validatePdf(document));
         }
     }
 
@@ -30,7 +31,7 @@ class PdfExtractorValidationTest {
         try (PDDocument document = new PDDocument()) {
             addPages(document, 630);
 
-            assertThrows(IOException.class, () -> PdfExtractor.validateCorePdf(document));
+            assertThrows(IOException.class, () -> new CoreBookImporter().validatePdf(document));
         }
     }
 
@@ -45,20 +46,16 @@ class PdfExtractorValidationTest {
             addText(document, 584, "weapons");
             addText(document, 156, "Merits");
 
-            assertDoesNotThrow(() -> PdfExtractor.validateCorePdf(document));
+            assertDoesNotThrow(() -> new CoreBookImporter().validatePdf(document));
             document.save(pdf.toFile());
         }
 
-        Path source = directory.resolve("exalted-3e-core");
         assertThrows(
                 IOException.class,
                 () ->
                         new PdfExtractor()
-                                .extractAll(
-                                        pdf.toFile(),
-                                        new ImportContext(SourceManifest.coreBook(), source),
-                                        null));
-        assertFalse(Files.exists(source));
+                                .importBook(pdf, SourceManifest.CORE_SOURCE_ID, directory, null));
+        assertFalse(Files.exists(directory.resolve(SourceManifest.CORE_SOURCE_ID)));
     }
 
     private static void addPages(PDDocument document, int count) {

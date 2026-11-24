@@ -4,6 +4,7 @@ import com.vibethema.model.*;
 import com.vibethema.model.logic.CreationValidator;
 import com.vibethema.model.mystic.*;
 import com.vibethema.service.UserPreferencesService;
+import com.vibethema.service.pdf.PdfBookRegistry;
 import com.vibethema.ui.charms.CharmsTab;
 import com.vibethema.ui.charms.EditCharmView;
 import com.vibethema.ui.equipment.DefaultEquipmentDialogService;
@@ -586,12 +587,13 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
         menuBar.getMenus().add(fileMenu);
 
         Menu importMenu = new Menu("Import");
-        MenuItem importCoreItem = new MenuItem("Import Core Book PDF...");
-        importCoreItem.setOnAction(e ->
-                PdfImportHelper.importCorePdf(
-                        getScene().getWindow(), viewModel::refreshImportStatus));
-
-        importMenu.getItems().add(importCoreItem);
+        for (var book : PdfBookRegistry.standard().importers()) {
+            MenuItem item = new MenuItem("Import " + book.displayName() + " PDF...");
+            item.setOnAction(e ->
+                    PdfImportHelper.importBook(
+                            getScene().getWindow(), book, viewModel::refreshImportStatus));
+            importMenu.getItems().add(item);
+        }
         menuBar.getMenus().add(importMenu);
 
         Menu toolsMenu = new Menu("Tools");

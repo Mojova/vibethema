@@ -241,8 +241,9 @@ public class MainViewModel implements ViewModel {
         });
     }
 
-    private void loadTagDescriptions() {
+    private synchronized void loadTagDescriptions() {
         Map<String, List<EquipmentDataService.Tag>> allTags = equipmentService.loadEquipmentTags();
+        tagDescriptions.clear();
         if (allTags != null) {
             for (List<EquipmentDataService.Tag> list : allTags.values()) {
                 if (list != null) {
@@ -254,8 +255,9 @@ public class MainViewModel implements ViewModel {
         }
     }
 
-    private void loadKeywords() {
+    private synchronized void loadKeywords() {
         List<com.vibethema.model.mystic.Keyword> keywords = charmDataService.loadKeywords();
+        keywordDefs.clear();
         for (com.vibethema.model.mystic.Keyword kw : keywords) {
             keywordDefs.put(kw.getName(), kw.getDescription());
         }
@@ -808,6 +810,8 @@ public class MainViewModel implements ViewModel {
     public void refreshImportStatus() {
         charmDataService.invalidateIndex();
         meritService.invalidateCache();
+        loadTagDescriptions();
+        loadKeywords();
         data.refreshExperienceStatus();
         footerViewModel.update();
         coreDataImported.set(systemDataService.isCoreDataImported());

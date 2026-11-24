@@ -1,4 +1,4 @@
-package com.vibethema.service;
+package com.vibethema.service.pdf.core;
 
 import com.vibethema.model.equipment.Weapon;
 import java.io.IOException;

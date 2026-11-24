@@ -1,10 +1,9 @@
 package com.vibethema.util;
 
-import com.vibethema.service.ImportContext;
 import com.vibethema.service.PathService;
 import com.vibethema.service.PdfExtractor;
 import com.vibethema.service.SourceManifest;
-import java.io.File;
+import com.vibethema.service.pdf.PdfBookRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,39 +23,36 @@ public class PdfImportTool {
             System.exit(1);
         }
 
-        String pdfPath = args[0];
-        String sourceId = args.length > 1 ? args[1] : SourceManifest.coreBook().sourceId;
-        if (!sourceId.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")) {
-            System.err.println("Invalid source ID: " + sourceId);
+        Path pdfFile = Paths.get(args[0]);
+        String sourceId = args.length > 1 ? args[1] : SourceManifest.CORE_SOURCE_ID;
+        PdfBookRegistry registry = PdfBookRegistry.standard();
+        if (registry.find(sourceId).isEmpty()) {
+            System.err.println("Unsupported PDF source ID: " + sourceId);
+            System.err.println(
+                    "Supported sources: "
+                            + String.join(
+                                    ", ",
+                                    registry.importers().stream().map(i -> i.sourceId()).toList()));
             System.exit(1);
         }
-        Path outputDir =
-                args.length > 1
-                        ? Paths.get(args[2]).resolve(sourceId)
-                        : PathService.getOfficialSourcePath(sourceId);
-
-        SourceManifest manifest =
-                sourceId.equals(SourceManifest.coreBook().sourceId)
-                        ? SourceManifest.coreBook()
-                        : new SourceManifest(sourceId, sourceId, "3e", "imported");
-        ImportContext context = new ImportContext(manifest, outputDir);
-
+        if (!Files.isRegularFile(pdfFile)) {
+            System.err.println("Error: PDF file not found at " + pdfFile);
+            System.exit(1);
+        }
+        Path sourcesRoot =
+                args.length > 1 ? Paths.get(args[2]) : PathService.getOfficialSourcesPath();
+        Path outputDir = sourcesRoot.resolve(sourceId);
         System.out.println("Using source directory: " + outputDir);
 
-        File pdfFile = new File(pdfPath);
-        if (!pdfFile.exists()) {
-            System.err.println("Error: PDF file not found at " + pdfPath);
-            System.exit(1);
-        }
-
-        PdfExtractor extractor = new PdfExtractor();
-        System.out.println("Starting extraction from: " + pdfFile.getAbsolutePath());
+        System.out.println("Starting extraction from: " + pdfFile.toAbsolutePath());
 
         try {
-            extractor.extractAll(
-                    pdfFile,
-                    context,
-                    progress -> System.out.printf("Progress: %.1f%%\r", progress * 100));
+            new PdfExtractor(registry)
+                    .importBook(
+                            pdfFile,
+                            sourceId,
+                            sourcesRoot,
+                            progress -> System.out.printf("Progress: %.1f%%\r", progress * 100));
             System.out.println("\nExtraction Complete!");
 
             inspectResults(outputDir);

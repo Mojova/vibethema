@@ -54,6 +54,18 @@ The importer builds the official source in a staging directory. When extraction 
 succeed, the new source replaces the old directory, so retired definitions disappear on reimport.
 Custom definitions are stored separately. Core is the supported PDF import source.
 
+## Adding a PDF source
+
+Implement `BookPdfImporter` and register it in `PdfBookRegistry`. The Import menu and CLI use that
+registry. The importer supplies the source manifest, validates the PDF, extracts its own sections,
+and validates the catalog files it produces. Keep PDF page ranges and printing-specific fixes in
+the book's importer and section parsers. Reuse the existing catalog formats for supported definitions.
+
+Declare required books by source ID. `PdfExtractor` checks the installed manifests and catalogs in
+the selected output root, then passes their paths to the importer for prerequisite resolution.
+Write new files to the staging path and use `DefinitionId` for definitions owned by the new source.
+Use the installed IDs when a prerequisite points to a different source.
+
 ## Charm collections (format 0.3.0)
 
 Both official and custom Charm roots use family subdirectories:
