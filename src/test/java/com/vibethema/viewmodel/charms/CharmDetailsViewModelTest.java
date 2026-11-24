@@ -193,6 +193,25 @@ public class CharmDetailsViewModelTest {
     }
 
     @Test
+    void refreshesSelectedCharmWhenItsRulesChangeUnderTheSameId() {
+        SolarCharm original = createBasicCharm("C1", "Rule Test");
+        original.setCost("3xp");
+        viewModel.selectedCharmProperty().set(original);
+        SolarCharm revised = createBasicCharm("C1", "Rule Test");
+        revised.setCost("3wxp");
+        revised.setRulesRevisionSource("Arms of the Chosen");
+
+        Messenger.publish("charm_selected", new Object[] {revised});
+
+        assertEquals("3wxp", viewModel.costTextProperty().get());
+        assertTrue(
+                viewModel
+                        .detailReqsProperty()
+                        .get()
+                        .contains("Rules revised by Arms of the Chosen"));
+    }
+
+    @Test
     void directActionsEnforceEligibilityAndRepeatLimitsInSidebarAndTree() {
         CharacterData character = new CharacterData();
         character.getAbility(com.vibethema.model.traits.Ability.RESISTANCE).set(1);

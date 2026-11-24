@@ -58,7 +58,8 @@ public class CharmDetailsViewModel implements ViewModel {
         this.dataService = dataService;
         this.keywordDefs = keywordDefs;
 
-        selectedCharm.addListener((obs, oldV, newV) -> updateSidebar(newV));
+        // Reimports can replace the selected definition while keeping its ID and equality.
+        selectedCharm.addListener(obs -> updateSidebar(selectedCharm.get()));
 
         // Subscribe to selection updates from the tree
         Messenger.subscribe(
@@ -120,6 +121,9 @@ public class CharmDetailsViewModel implements ViewModel {
         String baseReqs = "Mins: " + String.join(", ", minimums) + "\nPrereqs: " + prereqStr;
         if (c instanceof SolarCharm solar && solar.getRepurchaseEssence() != null) {
             baseReqs += "\nRepurchase: Essence " + solar.getRepurchaseEssence();
+        }
+        if (c.getRulesRevisionSource() != null) {
+            baseReqs += "\nRules revised by " + c.getRulesRevisionSource();
         }
 
         if (c.getImportWarnings() != null && !c.getImportWarnings().isEmpty()) {

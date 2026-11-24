@@ -26,8 +26,8 @@ identically named Charms in different families within one book cannot collide.
 Identity parts are trimmed, whitespace-normalized, and lower-cased before hashing, so different
 books cannot collide when they use the same definition name.
 
-Official definitions load first. Custom definitions load afterward; a custom definition with the
-same ID replaces the official definition in `CatalogService`.
+Official definitions load first, followed by official Charm errata and then custom definitions.
+A custom definition with the same ID takes precedence over the official rules.
 
 The Core Book importer writes mundane, generic artifact, and named artifact weapons and armor
 to `equipment/`. Each published
@@ -73,8 +73,27 @@ from page 5. Descriptions preserve rules paragraphs and special activation text.
 designer commentary and backer credits. *Hallowed Bond of Night and Flame* appears under **Special**
 and requires Storyteller confirmation when purchased.
 
-The PDF regression suite checks both books when their local PDFs are available. The supplement
+The PDF regression suite checks Core and Miracles when their local PDFs are available. The supplement
 also supports optional snapshots under `data_source/reference/miracles-of-the-solar-exalted/0.3.0/`.
+
+## Importing Arms of the Chosen
+
+Import Core first, then choose **Import → Import Arms of the Chosen PDF…** or select the source in the CLI.
+
+```bash
+mvn compile exec:java \
+  -Dexec.mainClass=com.vibethema.util.PdfImportTool \
+  -Dexec.args="/path/to/arms_of_the_chosen.pdf arms-of-the-chosen /path/to/data"
+```
+
+The import applies the printed page 19 Craft errata for *Design Beyond Limit* and *Celestial
+Reforging Technique*. It stores revised costs and descriptions in the Arms source's
+`errata/charms.json`, keyed by the existing Core Charm IDs. The catalog uses those rules for existing
+and future purchases and shows the source in Charm details. Reimporting Core preserves the installed
+errata. Removing the Arms source and reopening the app restores the original Core rules.
+
+`ArmsPdfImportRegressionTest` checks both local PDFs, the effective catalog, and the purchase and
+export paths.
 
 ## Adding a PDF source
 

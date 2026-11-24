@@ -79,18 +79,19 @@ public class CharmDataService {
     }
 
     private List<Path> allCollectionFiles() {
-        List<Path> files = new ArrayList<>();
-        for (Path path : officialPaths(CHARMS_DIR))
-            files.addAll(
-                    collectionFiles(path).stream()
-                            .filter(f -> !f.getParent().equals(path))
-                            .toList());
-        Path customRoot = getUserCharmsPath();
-        files.addAll(
-                collectionFiles(customRoot).stream()
-                        .filter(f -> !f.getParent().equals(customRoot))
-                        .toList());
+        List<Path> files = officialCollectionFiles();
+        files.addAll(nestedCollections(getUserCharmsPath()));
         return files;
+    }
+
+    private static List<Path> officialCollectionFiles() {
+        List<Path> files = new ArrayList<>();
+        for (Path path : officialPaths(CHARMS_DIR)) files.addAll(nestedCollections(path));
+        return files;
+    }
+
+    private static List<Path> nestedCollections(Path root) {
+        return collectionFiles(root).stream().filter(f -> !f.getParent().equals(root)).toList();
     }
 
     private JsonObject header(Path file) {
@@ -118,27 +119,76 @@ public class CharmDataService {
 
     /** Native-family filtering uses collection metadata; shared disciplines have no Exalt owner. */
     public List<Charm> loadCharmsForAbility(String ability, ExaltType exaltType) {
+        return new ArrayList<>(
+                resolveDefinitions(Objects.requireNonNull(ability), exaltType).values());
+    }
+
+    private Map<String, Charm> resolveDefinitions(String ability, ExaltType exaltType) {
         Map<String, Charm> merged = new LinkedHashMap<>();
-        for (Path file : allCollectionFiles()) {
-            JsonObject json = header(file);
-            if (!json.has("ability")
-                    || !ability.equalsIgnoreCase(json.get("ability").getAsString())) continue;
-            if (json.has("kind")
-                    && "exalted".equals(json.get("kind").getAsString())
-                    && json.has("exaltType")) {
-                ExaltType owner;
-                try {
-                    owner = ExaltType.valueOf(json.get("exaltType").getAsString());
-                } catch (RuntimeException ex) {
-                    throw new JsonParseException("Unsupported Charm Exalt type in " + file, ex);
-                }
-                if (exaltType != null && owner != exaltType) continue;
-            }
+        readDefinitions(officialCollectionFiles(), ability, exaltType, merged);
+        applyOfficialErrata(merged);
+        readDefinitions(nestedCollections(getUserCharmsPath()), ability, exaltType, merged);
+        return merged;
+    }
+
+    private void readDefinitions(
+            List<Path> files, String ability, ExaltType exaltType, Map<String, Charm> merged) {
+        for (Path file : files) {
+            if (ability != null && !matchesAbility(file, ability, exaltType)) continue;
             CharmCollection collection = readCollection(file);
-            if (collection.kind == CharmKind.EVOCATION) continue;
+            if (ability != null && collection.kind == CharmKind.EVOCATION) continue;
             collection.charms.forEach(c -> merged.put(c.getId(), c));
         }
-        return new ArrayList<>(merged.values());
+    }
+
+    private boolean matchesAbility(Path file, String ability, ExaltType exaltType) {
+        JsonObject json = header(file);
+        if (!json.has("ability") || !ability.equalsIgnoreCase(json.get("ability").getAsString()))
+            return false;
+        if (!json.has("kind")) return true;
+        String kind = json.get("kind").getAsString();
+        if (!"exalted".equals(kind) || !json.has("exaltType")) return true;
+        try {
+            ExaltType owner = ExaltType.valueOf(json.get("exaltType").getAsString());
+            return exaltType == null || owner == exaltType;
+        } catch (RuntimeException ex) {
+            throw new JsonParseException("Unsupported Charm Exalt type in " + file, ex);
+        }
+    }
+
+    private static void applyOfficialErrata(Map<String, Charm> official) {
+        for (Path source : PathService.getOfficialSourcePaths()) {
+            if (!Files.isRegularFile(source.resolve(CharmErrata.FILE))) continue;
+            try {
+                SourceManifest manifest = SourceManifest.readFrom(source);
+                if (manifest == null
+                        || !source.getFileName().toString().equals(manifest.sourceId)
+                        || manifest.schemaVersion != SourceManifest.CURRENT_SCHEMA_VERSION) {
+                    throw new IOException("Invalid source manifest");
+                }
+                CharmErrata errata = CharmErrata.read(source);
+                String revisionSource =
+                        manifest.displayName == null ? manifest.sourceId : manifest.displayName;
+                for (var revision : errata.revisions()) {
+                    Charm base = official.get(revision.charmId());
+                    if (base == null) continue; // The requested group may not include this Charm.
+                    if (!errata.targetSourceId().equals(base.getSourceId())
+                            || base.getRulesRevisionSource() != null) {
+                        logger.warn(
+                                "Ignoring conflicting Charm errata in {} for {}",
+                                source,
+                                revision.charmId());
+                        continue;
+                    }
+                    base.setCost(revision.cost());
+                    base.setFullText(revision.description());
+                    base.setRawData(null);
+                    base.setRulesRevisionSource(revisionSource);
+                }
+            } catch (IOException | JsonParseException e) {
+                logger.warn("Ignoring Charm errata in {}: {}", source, e.getMessage());
+            }
+        }
     }
 
     public synchronized void invalidateIndex() {
@@ -147,10 +197,7 @@ public class CharmDataService {
 
     private synchronized Map<String, Charm> index() {
         if (charmIndex == null) {
-            Map<String, Charm> built = new LinkedHashMap<>();
-            for (Path file : allCollectionFiles())
-                readCollection(file).charms.forEach(c -> built.put(c.getId(), c));
-            charmIndex = Map.copyOf(built);
+            charmIndex = Map.copyOf(resolveDefinitions(null, null));
         }
         return charmIndex;
     }

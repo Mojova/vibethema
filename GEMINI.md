@@ -120,6 +120,8 @@ The PDF extraction system is designed for high-fidelity parsing of official Exal
     to the selected `BookPdfImporter`. `SourceInstaller` stages the output and replaces the
     installed source after validation. `CoreBookImporter` owns the Core page ranges and runs
     the Core section parsers.
+    `ArmsBookImporter` reads the two Craft revisions from printed page 19. `CharmDataService`
+    applies the installed errata by Core Charm ID before applying user overrides.
     Core imports also use `CoreAnimaExtractor` for printed pages 175-177 (PDF pages 176-178),
     writing `anima/anima.json` beneath the source directory. Its `animaAbilities` array contains
     one universal Solar group, an Anima Levels group, and five caste groups, with stable source-aware IDs, `exaltTypes`,

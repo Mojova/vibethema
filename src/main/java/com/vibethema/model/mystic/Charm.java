@@ -21,6 +21,7 @@ public abstract class Charm {
     private String rawData;
     private List<String> importWarnings;
     private transient boolean isCustom;
+    private transient String rulesRevisionSource;
 
     public String getId() {
         return id;
@@ -133,6 +134,14 @@ public abstract class Charm {
 
     public void setCustom(boolean custom) {
         isCustom = custom;
+    }
+
+    public String getRulesRevisionSource() {
+        return rulesRevisionSource;
+    }
+
+    public void setRulesRevisionSource(String sourceName) {
+        rulesRevisionSource = sourceName;
     }
 
     public List<String> getImportWarnings() {

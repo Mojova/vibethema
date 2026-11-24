@@ -71,6 +71,7 @@ To build a native application bundle (macOS):
 The application does not distribute copyrighted charm or equipment data. To populate the database, use the in-app PDF import feature to extract data from a legitimate copy of the Exalted 3e Core rulebook. Extracted data is cached in the application's Data directory.
 
 The Import menu also reads 83 Charms and the Apocryphal keyword from [Miracles of the Solar Exalted](docs/DATA_SOURCES.md#importing-miracles-of-the-solar-exalted).
+Importing [Arms of the Chosen](docs/DATA_SOURCES.md#importing-arms-of-the-chosen) applies its two Craft Charm revisions.
 
 ## Project Structure
 

@@ -1,5 +1,6 @@
 package com.vibethema.util;
 
+import com.vibethema.service.CharmErrata;
 import com.vibethema.service.PathService;
 import com.vibethema.service.PdfExtractor;
 import com.vibethema.service.SourceManifest;
@@ -67,6 +68,16 @@ public class PdfImportTool {
     private static void inspectResults(Path dataPath) {
         System.out.println("\n--- Post-Import Inspection ---");
         System.out.println("Data Path: " + dataPath);
+
+        if (Files.isRegularFile(dataPath.resolve(CharmErrata.FILE))) {
+            try {
+                System.out.printf(
+                        "Charm errata: %d revisions%n",
+                        CharmErrata.read(dataPath).revisions().size());
+            } catch (IOException e) {
+                System.err.println("Could not read Charm errata: " + e.getMessage());
+            }
+        }
 
         System.out.println("\n[Charms]");
         Path charmsPath = dataPath.resolve("charms");
