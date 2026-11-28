@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.vibethema.model.CharacterData;
+import com.vibethema.model.gameplay.DiceRerollRule.Mode;
+import com.vibethema.model.gameplay.DiceRerollRule.Target;
 import com.vibethema.model.gameplay.DiceRoller.Doubling;
 import com.vibethema.model.gameplay.DiceRoller.Rules;
 import com.vibethema.model.mystic.PurchasedCharm;
@@ -137,6 +139,34 @@ class GameplayViewModelTest {
         assertEquals(18, viewModel.resultProperty().get().faces().size());
         character.removeCharm("melee");
         assertNull(viewModel.poolProperty().get());
+    }
+
+    @Test
+    void appliesRerollsBeforeScoringAndUsesOriginalRulesForLaterRerolls() {
+        var random = mock(RandomGenerator.class);
+        when(random.nextInt(1, 11)).thenReturn(1, 5, 8, 6);
+        var viewModel = new GameplayViewModel(new CharacterData(), random);
+        viewModel.expressionProperty().set("2");
+        viewModel.rerollModeProperty().set(Mode.ONCE);
+        viewModel.roll();
+        assertEquals(
+                "Select at least one die face to reroll.", viewModel.rerollMessageProperty().get());
+        verifyNoInteractions(random);
+
+        viewModel.rerollFaces().add(1);
+        viewModel.roll();
+        var rolled = viewModel.resultProperty().get();
+        assertEquals(List.of(8, 5), rolled.faces());
+        assertEquals(1, rolled.successes());
+
+        viewModel.targetNumberProperty().set(4);
+        viewModel.rerollTargetProperty().set(Target.FAILURES);
+        viewModel.rerollLast();
+        var rerolled = viewModel.resultProperty().get();
+        assertEquals(Rules.DEFAULT, rerolled.rules());
+        assertEquals(List.of(8, 6), rerolled.faces());
+        assertEquals(2, rerolled.rerolls().size());
+        assertEquals(1, rerolled.successes());
     }
 
     @Test

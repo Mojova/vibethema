@@ -6,8 +6,10 @@ import static org.mockito.Mockito.when;
 import com.vibethema.model.*;
 import com.vibethema.model.equipment.Armor;
 import com.vibethema.model.equipment.Weapon;
+import com.vibethema.model.gameplay.DiceRerollRule.Mode;
 import com.vibethema.model.gameplay.DiceRoller;
 import com.vibethema.model.gameplay.DiceRoller.Doubling;
+import com.vibethema.model.gameplay.DiceRoller.Reroll;
 import com.vibethema.model.gameplay.DiceRoller.Rules;
 import com.vibethema.model.logic.CreationTestCharacters;
 import com.vibethema.model.traits.Ability;
@@ -28,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ListChangeListener;
+import javafx.scene.AccessibleAttribute;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -40,6 +43,8 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TitledPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -591,7 +596,62 @@ public class MainViewTest {
     }
 
     @Test
-    void gameplayColoursDiceBySuccessCountInBothThemes() throws Exception {
+    void gameplayRerollsCanApplyToEitherTheNextRollOrTheLastRoll() throws Exception {
+        var task =
+                new FutureTask<Void>(() -> {
+                    var vm = new GameplayViewModel(new CharacterData());
+                    var view =
+                            de.saxsys.mvvmfx.FluentViewLoader.javaView(GameplayTab.class)
+                                    .viewModel(vm)
+                                    .load()
+                                    .getCodeBehind();
+                    new Scene(view, 800, 500);
+                    view.applyCss();
+                    var panel = (TitledPane) view.lookup("#gameplay_rerolls");
+                    panel.setExpanded(true);
+                    view.applyCss();
+                    var field = (TextField) view.lookup("#gameplay_dice_pool");
+                    var roll = (Button) view.lookup("#gameplay_roll");
+                    var mode = (ComboBox<?>) panel.lookup("#gameplay_reroll_mode");
+                    var apply = (Button) panel.lookup("#gameplay_apply_reroll");
+                    var limit = (TextField) panel.lookup("#gameplay_reroll_limit");
+                    assertEquals(Mode.OFF, mode.getValue());
+                    assertTrue(apply.isDisabled());
+                    field.setText("2");
+                    roll.fire();
+                    assertTrue(vm.resultProperty().get().rerolls().isEmpty());
+
+                    mode.getSelectionModel().select(1);
+                    assertEquals(Mode.ONCE, vm.rerollModeProperty().get());
+                    limit.setText("1");
+                    for (int face = 1; face <= 10; face++) {
+                        var toggle = (ToggleButton) panel.lookup("#gameplay_reroll_face_" + face);
+                        toggle.fire();
+                    }
+                    assertFalse(apply.isDisabled());
+                    apply.fire();
+                    assertEquals(1, vm.resultProperty().get().rerolls().size());
+                    var history = (Label) view.lookup("#gameplay_reroll_history");
+                    assertEquals("1 reroll", history.getText());
+
+                    roll.fire();
+                    assertEquals(1, vm.resultProperty().get().rerolls().size());
+                    var last = vm.resultProperty().get();
+                    mode.getSelectionModel().selectLast();
+                    roll.fire();
+                    assertSame(last, vm.resultProperty().get());
+                    assertTrue(
+                            vm.rerollMessageProperty()
+                                    .get()
+                                    .contains("Leave at least one face unselected"));
+                    return null;
+                });
+        Platform.runLater(task);
+        task.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void gameplayColoursKeptDiceAndShowsRerollChains() throws Exception {
         var task =
                 new FutureTask<Void>(() -> {
                     var result = new ReadOnlyObjectWrapper<DiceRoller.Result>();
@@ -658,6 +718,30 @@ public class MainViewTest {
                             faces.getChildren().stream()
                                     .map(Text.class::cast)
                                     .map(Text::getFill)
+                                    .toList());
+
+                    result.set(
+                            new DiceRoller.Result(
+                                    List.of(10, 8, 7),
+                                    6,
+                                    false,
+                                    Rules.DEFAULT,
+                                    List.of(
+                                            new Reroll(0, 1, 2, 2, 0), new Reroll(2, 10, 6, 6, 2),
+                                            new Reroll(0, 2, 10, 10, 0), new Reroll(1, 8, 3, 8, 0),
+                                            new Reroll(2, 6, 4, 6, 0), new Reroll(2, 6, 7, 7, 0))));
+                    view.applyCss();
+                    assertEquals(
+                            "1 → 2 → 10, 8 → 3 (kept 8), 10 → 6 → 4 (kept 6) → 7 (+2 retained)",
+                            faces.queryAccessibleAttribute(AccessibleAttribute.TEXT));
+                    assertEquals(
+                            List.of("10, ", "8", "7"),
+                            faces.getChildren().stream()
+                                    .map(Text.class::cast)
+                                    .filter(face ->
+                                            face.getFill().equals(Color.web("#165bbc"))
+                                                    || face.getFill().equals(Color.web("#1c6d36")))
+                                    .map(Text::getText)
                                     .toList());
                     return null;
                 });
