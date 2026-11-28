@@ -11,6 +11,7 @@ import com.vibethema.ui.equipment.DefaultEquipmentDialogService;
 import com.vibethema.ui.equipment.EquipmentTab;
 import com.vibethema.ui.experience.ExperienceTab;
 import com.vibethema.ui.footer.FooterView;
+import com.vibethema.ui.gameplay.GameplayTab;
 import com.vibethema.ui.martialarts.MartialArtsTab;
 import com.vibethema.ui.sorcery.SorceryTab;
 import com.vibethema.ui.util.ThemeManager;
@@ -52,6 +53,7 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
 
     private TabPane mainTabPane;
     private Tab experienceTab;
+    private Tab gameplayTab;
     private Map<String, CharmsTab> charmTabs = new HashMap<>();
     private MartialArtsTab martialArtsTab;
     private EquipmentTab equipmentTab;
@@ -107,11 +109,19 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
                         createLazyEquipmentTab());
 
         experienceTab = createLazyExperienceTab();
+        gameplayTab =
+                createLazyTab(
+                        "Gameplay",
+                        () ->
+                                createTab(
+                                        "Gameplay",
+                                        GameplayTab.class,
+                                        viewModel.getGameplayViewModel()));
         viewModel
                 .getData()
                 .modeProperty()
-                .addListener((obs, oldV, newV) -> updateExperienceTabVisibility(newV));
-        updateExperienceTabVisibility(viewModel.getData().getMode());
+                .addListener((obs, oldV, newV) -> updateExperiencedTabs(newV));
+        updateExperiencedTabs(viewModel.getData().getMode());
 
         mainTabPane
                 .getSelectionModel()
@@ -523,13 +533,13 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
                 this, prefs.getBaseTheme(), viewModel.getData().exaltTypeProperty().get());
     }
 
-    private void updateExperienceTabVisibility(CharacterMode mode) {
+    private void updateExperiencedTabs(CharacterMode mode) {
         if (mode == CharacterMode.EXPERIENCED) {
             if (!mainTabPane.getTabs().contains(experienceTab)) {
-                mainTabPane.getTabs().add(experienceTab);
+                mainTabPane.getTabs().addAll(experienceTab, gameplayTab);
             }
         } else {
-            mainTabPane.getTabs().remove(experienceTab);
+            mainTabPane.getTabs().removeAll(experienceTab, gameplayTab);
         }
     }
 

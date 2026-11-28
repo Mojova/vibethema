@@ -17,6 +17,7 @@ import com.vibethema.viewmodel.charms.CharmsViewModel;
 import com.vibethema.viewmodel.equipment.EquipmentViewModel;
 import com.vibethema.viewmodel.experience.ExperienceViewModel;
 import com.vibethema.viewmodel.footer.FooterViewModel;
+import com.vibethema.viewmodel.gameplay.GameplayViewModel;
 import com.vibethema.viewmodel.martialarts.MartialArtsViewModel;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
@@ -79,6 +80,7 @@ public class MainViewModel implements ViewModel {
     private SorceryViewModel sorceryViewModel;
     private EquipmentViewModel equipmentViewModel;
     private ExperienceViewModel experienceViewModel;
+    private GameplayViewModel gameplayViewModel;
     private MartialArtsViewModel martialArtsViewModel;
     private final Map<String, CharmsViewModel> charmViewModels = new HashMap<>();
 
@@ -368,6 +370,7 @@ public class MainViewModel implements ViewModel {
             CharacterSaveState state = new Gson().fromJson(reader, CharacterSaveState.class);
             if (state != null) {
                 data.importState(state, equipmentService);
+                if (gameplayViewModel != null) gameplayViewModel.reset();
                 currentFile.set(file);
                 data.setDirty(false);
                 undoManager.clear();
@@ -681,6 +684,13 @@ public class MainViewModel implements ViewModel {
         return experienceViewModel;
     }
 
+    public GameplayViewModel getGameplayViewModel() {
+        if (gameplayViewModel == null) {
+            gameplayViewModel = new GameplayViewModel(data);
+        }
+        return gameplayViewModel;
+    }
+
     public CasteChangeReport validateCasteChange(Caste newCaste) {
         Caste oldCaste = data.casteProperty().get();
         if (newCaste == oldCaste) {
@@ -793,6 +803,7 @@ public class MainViewModel implements ViewModel {
     public void resetToNew() {
         cancelTextCheckpointTimers();
         undoManager.clear();
+        if (gameplayViewModel != null) gameplayViewModel.reset();
         this.data.clear();
         Weapon unarmed = equipmentService.loadWeapon(Weapon.UNARMED_ID);
         if (unarmed != null) {

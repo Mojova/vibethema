@@ -6,11 +6,19 @@ import static org.mockito.Mockito.when;
 import com.vibethema.model.*;
 import com.vibethema.model.equipment.Armor;
 import com.vibethema.model.equipment.Weapon;
+import com.vibethema.model.gameplay.DiceRoller;
+import com.vibethema.model.gameplay.DiceRoller.Doubling;
+import com.vibethema.model.gameplay.DiceRoller.Rules;
+import com.vibethema.model.logic.CreationTestCharacters;
+import com.vibethema.model.traits.Ability;
+import com.vibethema.model.traits.Attribute;
 import com.vibethema.service.CharmDataService;
 import com.vibethema.service.EquipmentDataService;
 import com.vibethema.service.PdfExportService;
 import com.vibethema.service.SystemDataService;
+import com.vibethema.ui.gameplay.GameplayTab;
 import com.vibethema.viewmodel.MainViewModel;
+import com.vibethema.viewmodel.gameplay.GameplayViewModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -18,10 +26,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ListChangeListener;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -29,10 +39,15 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.BeforeAll;
@@ -434,6 +449,216 @@ public class MainViewTest {
                     assertNotEquals("Select caste to see anima effects", message.getText());
                     data.casteProperty().set(Caste.NONE);
                     assertEquals("Select caste to see anima effects", message.getText());
+                    return null;
+                });
+        Platform.runLater(task);
+        task.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void gameplayCompletesAndRollsFormulasOnlyForExperiencedCharacters() throws Exception {
+        var task =
+                new FutureTask<Void>(() -> {
+                    var data = CreationTestCharacters.ready();
+                    var charms = Mockito.mock(CharmDataService.class);
+                    for (var charm : CreationTestCharacters.definitions()) {
+                        when(charms.findCharmById(charm.getId())).thenReturn(charm);
+                    }
+                    var vm =
+                            new MainViewModel(
+                                    data,
+                                    Mockito.mock(SystemDataService.class),
+                                    Mockito.mock(EquipmentDataService.class),
+                                    charms,
+                                    Mockito.mock(PdfExportService.class));
+                    var view =
+                            de.saxsys.mvvmfx.FluentViewLoader.javaView(MainView.class)
+                                    .viewModel(vm)
+                                    .load()
+                                    .getCodeBehind();
+                    var tabs = (TabPane) view.getCenter();
+                    assertFalse(
+                            tabs.getTabs().stream()
+                                    .anyMatch(tab -> tab.getText().equals("Gameplay")));
+
+                    vm.proceedWithFinalization();
+                    var gameplay = tabs.getTabs().getLast();
+                    assertEquals("Gameplay", gameplay.getText());
+                    assertEquals(
+                            "Experience", tabs.getTabs().get(tabs.getTabs().size() - 2).getText());
+                    assertNull(gameplay.getContent());
+                    tabs.getSelectionModel().select(gameplay);
+                    assertInstanceOf(GameplayTab.class, gameplay.getContent());
+
+                    var stage = new Stage();
+                    try {
+                        stage.setScene(new Scene(view, 1150, 750));
+                        stage.show();
+                        view.applyCss();
+                        view.layout();
+                        var field = (TextField) view.lookup("#gameplay_dice_pool");
+                        var preview = (Label) view.lookup("#gameplay_pool_preview");
+                        var faces = (TextFlow) view.lookup("#gameplay_faces");
+                        var outcome = (Label) view.lookup("#gameplay_outcome");
+                        var roll = (Button) view.lookup("#gameplay_roll");
+                        var target = (ComboBox<?>) view.lookup("#gameplay_target_number");
+                        var doubling = (ComboBox<?>) view.lookup("#gameplay_double_successes");
+                        assertEquals(List.of(4, 5, 6, 7, 8, 9), target.getItems());
+                        assertEquals(
+                                List.of(
+                                        Doubling.OFF,
+                                        Doubling.TENS,
+                                        Doubling.NINES,
+                                        Doubling.EIGHTS,
+                                        Doubling.SEVENS),
+                                doubling.getItems());
+                        assertEquals(7, target.getValue());
+                        assertEquals(Doubling.TENS, doubling.getValue());
+                        var experienced = dataDirectory.resolve("experienced.vbtm").toFile();
+                        vm.saveCharacter(experienced);
+
+                        field.requestFocus();
+                        field.setText("str + mel + 2");
+                        field.positionCaret("str + mel".length());
+                        pressKey(field, KeyCode.DOWN);
+                        pressKey(field, KeyCode.ENTER);
+                        assertEquals("str + melee + 2", field.getText());
+                        assertTrue(faces.getChildren().isEmpty());
+                        int basePool =
+                                data.getAttribute(Attribute.STRENGTH).get()
+                                        + data.getAbilityRating(Ability.MELEE);
+                        int expectedPool = basePool + 2;
+                        assertEquals(expectedPool + " dice", preview.getText());
+
+                        pressKey(field, KeyCode.ENTER);
+                        assertEquals(expectedPool, faces.getChildren().size());
+                        assertTrue(outcome.getText().endsWith("TN 7 · Double 10s"));
+                        assertFalse(data.isDirty());
+
+                        field.setText("str + mel");
+                        field.end();
+                        pressKey(field, KeyCode.DOWN);
+                        pressKey(field, KeyCode.ESCAPE);
+                        pressKey(field, KeyCode.ENTER);
+                        assertEquals("str + mel", field.getText());
+                        assertEquals(expectedPool, faces.getChildren().size());
+                        field.setText("str + mele");
+                        field.end();
+                        pressKey(field, KeyCode.DOWN);
+                        pressKey(field, KeyCode.TAB);
+                        assertEquals("str + melee", field.getText());
+
+                        field.setText("str + melee + ex + 2");
+                        field.positionCaret("str + melee + ex".length());
+                        pressKey(field, KeyCode.DOWN);
+                        pressKey(field, KeyCode.TAB);
+                        assertEquals("str + melee + excellency + 2", field.getText());
+                        assertEquals((2 * basePool + 2) + " dice", preview.getText());
+
+                        field.setText("13 + 4 + 2");
+                        target.getSelectionModel().selectFirst();
+                        doubling.getSelectionModel().selectLast();
+                        assertTrue(outcome.getText().endsWith("TN 7 · Double 10s"));
+                        roll.fire();
+                        assertEquals(19, faces.getChildren().size());
+                        assertTrue(outcome.getText().endsWith("TN 4 · Double 7s"));
+                        roll.fire();
+                        assertTrue(outcome.getText().endsWith("TN 4 · Double 7s"));
+
+                        vm.loadCharacter(experienced);
+                        assertTrue(tabs.getTabs().contains(gameplay));
+                        assertEquals("", field.getText());
+                        assertTrue(faces.getChildren().isEmpty());
+                        assertEquals(7, target.getValue());
+                        assertEquals(Doubling.TENS, doubling.getValue());
+                        vm.resetToNew();
+                        assertFalse(tabs.getTabs().contains(gameplay));
+                        vm.loadCharacter(experienced);
+                        assertTrue(tabs.getTabs().contains(gameplay));
+                    } finally {
+                        stage.close();
+                        view.cleanup();
+                    }
+                    return null;
+                });
+        Platform.runLater(task);
+        task.get(10, TimeUnit.SECONDS);
+    }
+
+    private static void pressKey(TextField field, KeyCode key) {
+        field.fireEvent(
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false));
+    }
+
+    @Test
+    void gameplayColoursDiceBySuccessCountInBothThemes() throws Exception {
+        var task =
+                new FutureTask<Void>(() -> {
+                    var result = new ReadOnlyObjectWrapper<DiceRoller.Result>();
+                    var vm = Mockito.spy(new GameplayViewModel(new CharacterData()));
+                    when(vm.resultProperty()).thenReturn(result.getReadOnlyProperty());
+                    var view =
+                            de.saxsys.mvvmfx.FluentViewLoader.javaView(GameplayTab.class)
+                                    .viewModel(vm)
+                                    .load()
+                                    .getCodeBehind();
+                    var scene = new Scene(view, 800, 500);
+                    scene.getStylesheets()
+                            .add(MainViewTest.class.getResource("/style.css").toExternalForm());
+                    var dice = List.of(1, 3, 6, 7, 9, 10);
+
+                    result.set(
+                            new DiceRoller.Result(
+                                    dice, 7, false, new Rules(4, Doubling.SEVENS, true)));
+                    view.applyCss();
+                    var faces = (TextFlow) view.lookup("#gameplay_faces");
+                    assertEquals(
+                            List.of(
+                                    Color.web("#ff7575"),
+                                    Color.web("#cccccc"),
+                                    Color.web("#73d88a"),
+                                    Color.web("#78adff"),
+                                    Color.web("#78adff"),
+                                    Color.web("#78adff")),
+                            faces.getChildren().stream()
+                                    .map(Text.class::cast)
+                                    .map(Text::getFill)
+                                    .toList());
+
+                    view.getStyleClass().add("theme-light");
+                    result.set(
+                            new DiceRoller.Result(
+                                    dice, 4, false, new Rules(9, Doubling.SEVENS, true)));
+                    view.applyCss();
+                    assertEquals(
+                            List.of(
+                                    Color.web("#b42318"),
+                                    Color.web("#333333"),
+                                    Color.web("#333333"),
+                                    Color.web("#333333"),
+                                    Color.web("#165bbc"),
+                                    Color.web("#165bbc")),
+                            faces.getChildren().stream()
+                                    .map(Text.class::cast)
+                                    .map(Text::getFill)
+                                    .toList());
+
+                    result.set(
+                            new DiceRoller.Result(
+                                    dice, 2, false, new Rules(9, Doubling.OFF, false)));
+                    view.applyCss();
+                    assertEquals(
+                            List.of(
+                                    Color.web("#b42318"),
+                                    Color.web("#333333"),
+                                    Color.web("#333333"),
+                                    Color.web("#333333"),
+                                    Color.web("#1c6d36"),
+                                    Color.web("#1c6d36")),
+                            faces.getChildren().stream()
+                                    .map(Text.class::cast)
+                                    .map(Text::getFill)
+                                    .toList());
                     return null;
                 });
         Platform.runLater(task);

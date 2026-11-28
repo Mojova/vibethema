@@ -47,7 +47,8 @@ public final class CoreCharmExtractor {
                             + " Shadow|Crane|Silver-Voiced Nightingale|Righteous Devil|Black"
                             + " Claw|Dreaming Pearl Courtesan|Steel Devil)\\s+Style[ \t]*$");
     private static final Pattern MINIMUMS =
-            Pattern.compile("Mins: (.*?) (\\d+), Essence (\\d+)", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("Mins: (.*?), Essence (\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ABILITY_MINIMUM = Pattern.compile("(.+?)\\s+(\\d+)");
     private static final Pattern COST = Pattern.compile("Cost: (.*?);");
     private static final Pattern METADATA_LINE =
             Pattern.compile(
@@ -61,7 +62,12 @@ public final class CoreCharmExtractor {
 
     private record Header(String name, String costLine, int nextLine) {}
 
-    private record Minimums(String ability, int abilityDots, int essence, int nextLine) {}
+    private record Minimums(
+            String ability,
+            int abilityDots,
+            Map<String, Integer> additionalAbilityMinimums,
+            int essence,
+            int nextLine) {}
 
     public CoreCharmExtractor(String sourceId, Path output) {
         this.sourceId = Objects.requireNonNull(sourceId);
@@ -172,6 +178,7 @@ public final class CoreCharmExtractor {
                 header.name(),
                 minimums.ability(),
                 minimums.abilityDots(),
+                minimums.additionalAbilityMinimums(),
                 minimums.essence(),
                 parseCost(header.costLine()),
                 metadata.type(),
@@ -201,13 +208,24 @@ public final class CoreCharmExtractor {
         text = text.replaceAll("[-\\u00AD\\u2010-\\u2014]\\s*(?=[a-z])", "");
         Matcher matcher = MINIMUMS.matcher(text);
         if (!matcher.find()) return null;
-        String ability = matcher.group(1).trim();
-        if (!ABILITIES.contains(ability)) return null;
+
+        var abilityMinimums = new LinkedHashMap<String, Integer>();
+        for (String minimum : matcher.group(1).split(",", -1)) {
+            Matcher abilityMinimum = ABILITY_MINIMUM.matcher(minimum.trim());
+            if (!abilityMinimum.matches() || !ABILITIES.contains(abilityMinimum.group(1)))
+                return null;
+            abilityMinimums.put(
+                    abilityMinimum.group(1), Integer.parseInt(abilityMinimum.group(2)));
+        }
+
+        var primary = abilityMinimums.pollFirstEntry();
+        String ability = primary.getKey();
         if (style != null && ability.equals("Martial Arts")) ability = style;
         return new Minimums(
                 ability,
+                primary.getValue(),
+                abilityMinimums,
                 Integer.parseInt(matcher.group(2)),
-                Integer.parseInt(matcher.group(3)),
                 nextLine);
     }
 

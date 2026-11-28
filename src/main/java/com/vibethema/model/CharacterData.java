@@ -755,10 +755,16 @@ public class CharacterData {
 
     public boolean hasExcellency(Ability ability) {
         if (ability == null) return false;
+        return hasExcellency(ability, getAbility(ability).get(), ability.getDisplayName());
+    }
+
+    public boolean hasExcellency(Ability ability, int rating, String charmAbility) {
         boolean isFavored = getCasteAbility(ability).get() || getFavoredAbility(ability).get();
-        if (isFavored && getAbility(ability).get() > 0) return true;
+        if (isFavored && rating > 0) return true;
         return getUnlockedCharms().stream()
-                .anyMatch(c -> c.ability() != null && c.ability().equals(ability.getDisplayName()));
+                .anyMatch(c ->
+                        ability.getDisplayName().equalsIgnoreCase(c.ability())
+                                || charmAbility.equalsIgnoreCase(c.ability()));
     }
 
     public BooleanBinding excellencyProperty(Ability ability) {

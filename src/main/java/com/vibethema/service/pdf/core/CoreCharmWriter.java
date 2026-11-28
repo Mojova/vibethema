@@ -68,6 +68,9 @@ final class CoreCharmWriter {
         json.addProperty("id", charm.id());
         json.addProperty("name", charm.name());
         json.addProperty("minAbility", charm.minAbility());
+        if (!charm.additionalAbilityMinimums().isEmpty()) {
+            json.add("additionalAbilityMinimums", gson.toJsonTree(charm.additionalAbilityMinimums()));
+        }
         json.addProperty("minEssence", charm.minEssence());
         json.addProperty("cost", charm.cost());
         json.addProperty("type", charm.type());

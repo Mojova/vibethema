@@ -12,6 +12,9 @@
     -vbtm-text-bright: #f9f6e6;
     -vbtm-text-dim: #999999;
     -vbtm-text-title: #f9f6e6;
+    -vbtm-die-one: #ff7575;
+    -vbtm-die-success: #73d88a;
+    -vbtm-die-double-success: #78adff;
     
     -vbtm-accent-primary: #d4af37; /* Gold */
     -vbtm-accent-transparent: #d4af3726; /* 15% opacity gold */
@@ -42,6 +45,9 @@
     -vbtm-text-bright: #000000;
     -vbtm-text-dim: #666666;
     -vbtm-text-title: #2a2a2a;
+    -vbtm-die-one: #b42318;
+    -vbtm-die-success: #1c6d36;
+    -vbtm-die-double-success: #165bbc;
 
     -vbtm-accent-transparent: #d4af371a; /* 10% opacity gold for light mode */
 
@@ -92,6 +98,23 @@
 .label {
     -fx-text-fill: -vbtm-text-main;
     -fx-font-size: 14px;
+}
+
+.gameplay-die {
+    -fx-fill: -vbtm-text-main;
+    -fx-font-size: 14px;
+}
+
+.gameplay-die-one {
+    -fx-fill: -vbtm-die-one;
+}
+
+.gameplay-die-success {
+    -fx-fill: -vbtm-die-success;
+}
+
+.gameplay-die-double-success {
+    -fx-fill: -vbtm-die-double-success;
 }
 
 .section-title {

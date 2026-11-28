@@ -61,6 +61,11 @@ public class PdfImportRegressionTest {
                     "Infinitely-Efficient Register",
                     "Taboo-Inflicting Diatribe",
                     "Order-Conferring Action");
+    private static final Map<Path, Set<String>> LEGACY_SNAPSHOT_OMISSIONS =
+            Map.of(
+                    Path.of("charms/solar/bureaucracy.json"), RESTORED_BUREAUCRACY_CHARMS,
+                    Path.of("charms/solar/craft.json"), Set.of("Dual Magnus Prana"),
+                    Path.of("charms/solar/lore.json"), Set.of("Tome-Rearing Gesture"));
     private static final Path REFERENCE_DIR =
             DATA_SOURCE
                     .resolve("reference")
@@ -106,6 +111,7 @@ public class PdfImportRegressionTest {
         assertFalse(Files.exists(staleWeapon));
         assertEyeOfTheUnconqueredSunPrerequisite(source);
         assertRestoredBureaucracyCharms(source);
+        assertMultiAbilityCharms(source);
         assertCharmDescriptionCleanup(source);
         assertEquipmentTags(source);
         assertWeaponTemplates(source);
@@ -233,6 +239,52 @@ public class PdfImportRegressionTest {
                     charm.getImportWarnings() == null || charm.getImportWarnings().isEmpty(),
                     charm.getName());
         }
+    }
+
+    private static void assertMultiAbilityCharms(Path source) throws IOException {
+        var charms = loadSolarCharms(source);
+        assertCharmMinimumsAndPrerequisites(
+                charms,
+                "Dual Magnus Prana",
+                "Craft",
+                5,
+                Map.of("Occult", 3),
+                5,
+                List.of("Terrestrial Circle Sorcery", "Wonder-Forging Genius"));
+        assertCharmMinimumsAndPrerequisites(
+                charms,
+                "Tome-Rearing Gesture",
+                "Lore",
+                5,
+                Map.of("Linguistics", 5),
+                3,
+                List.of("Wyld-Shaping Technique", "Mind-Scribing Method"));
+    }
+
+    private static void assertCharmMinimumsAndPrerequisites(
+            Map<String, SolarCharm> charms,
+            String name,
+            String ability,
+            int minAbility,
+            Map<String, Integer> additionalAbilityMinimums,
+            int minEssence,
+            List<String> prerequisiteNames) {
+        SolarCharm charm = charms.get(name);
+        assertNotNull(charm, name);
+        assertEquals(ability, charm.getAbility());
+        assertEquals(minAbility, charm.getMinAbility());
+        assertEquals(additionalAbilityMinimums, charm.getAdditionalAbilityMinimums());
+        assertEquals(minEssence, charm.getMinEssence());
+        assertFalse(charm.getFullText().isBlank(), name);
+        assertTrue(charm.getImportWarnings() == null || charm.getImportWarnings().isEmpty(), name);
+        assertEquals("allOf", charm.getPrerequisites().getType());
+        var prerequisiteIds = new HashSet<String>();
+        charm.getPrerequisites().collectCharmIds(prerequisiteIds);
+        assertEquals(
+                prerequisiteNames.stream()
+                        .map(prerequisite -> charms.get(prerequisite).getId())
+                        .collect(Collectors.toSet()),
+                prerequisiteIds);
     }
 
     private static Map<String, SolarCharm> loadSolarCharms(Path source) throws IOException {
@@ -968,10 +1020,12 @@ public class PdfImportRegressionTest {
                     && "0.1.0".equals(refJson.getAsJsonObject().get("version").getAsString())) {
                 correctLegacySpellSnapshot(refJson.getAsJsonObject());
             }
-            if (expected.startsWith(REFERENCE_DIR)
-                    && expected.endsWith("charms/solar/bureaucracy.json")) {
-                compareAgainstLegacyBureaucracySnapshot(
-                        refJson.getAsJsonObject(), actJson.getAsJsonObject());
+            if (expected.startsWith(REFERENCE_DIR)) {
+                var omissions = LEGACY_SNAPSHOT_OMISSIONS.get(REFERENCE_DIR.relativize(expected));
+                if (omissions != null) {
+                    removeLegacySnapshotOmissions(
+                            refJson.getAsJsonObject(), actJson.getAsJsonObject(), omissions);
+                }
             }
 
             // Old named-artifact snapshots stored the rating in the description heading.
@@ -1001,10 +1055,9 @@ public class PdfImportRegressionTest {
         }
     }
 
-    private static void compareAgainstLegacyBureaucracySnapshot(
-            JsonObject expected, JsonObject actual) {
-        // Older snapshots omit these Core Charms because their metadata uses nonbreaking spaces.
-        // The semantic test covers the restored definitions. Compare all original entries exactly.
+    private static void removeLegacySnapshotOmissions(
+            JsonObject expected, JsonObject actual, Set<String> omissions) {
+        // Older snapshots omit these restored Charms. The semantic checks above cover them.
         var snapshotNames =
                 expected.getAsJsonArray("charms").asList().stream()
                         .map(c -> c.getAsJsonObject().get("name").getAsString())
@@ -1012,8 +1065,7 @@ public class PdfImportRegressionTest {
         var charms = actual.getAsJsonArray("charms");
         for (int i = charms.size() - 1; i >= 0; i--) {
             String name = charms.get(i).getAsJsonObject().get("name").getAsString();
-            if (RESTORED_BUREAUCRACY_CHARMS.contains(name) && !snapshotNames.contains(name))
-                charms.remove(i);
+            if (omissions.contains(name) && !snapshotNames.contains(name)) charms.remove(i);
         }
     }
 

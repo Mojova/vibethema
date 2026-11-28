@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.vibethema.model.mystic.Charm;
 import com.vibethema.model.mystic.PrerequisiteRule;
+import com.vibethema.model.mystic.SolarCharm;
 import com.vibethema.service.CharmJson;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +19,28 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class CoreCharmExtractorTest {
     @TempDir Path output;
+
+    @Test
+    void importsAdditionalAbilityMinimumsFromAWrappedLine() throws IOException {
+        var charms =
+                extractMelee(
+                        """
+                        Twofold Technique
+                        Cost: 1m; Mins: Melee 3,
+                        Martial Arts 2, Essence 1
+                        Type: Reflexive
+                        Keywords: None
+                        Duration: Instant
+                        Prerequisite Charms: None
+                        The wielder moves.
+                        """);
+        var charm = assertInstanceOf(SolarCharm.class, charms.getFirst());
+        assertEquals("Melee", charm.getAbility());
+        assertEquals(3, charm.getMinAbility());
+        assertEquals(Map.of("Martial Arts", 2), charm.getAdditionalAbilityMinimums());
+        assertEquals(1, charm.getMinEssence());
+        assertEquals("Reflexive", charm.getType());
+    }
 
     @ParameterizedTest
     @ValueSource(

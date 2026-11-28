@@ -1,12 +1,14 @@
 package com.vibethema.service.pdf.core;
 
 import java.util.List;
+import java.util.Map;
 
 record ParsedCharm(
         String id,
         String name,
         String ability,
         int minAbility,
+        Map<String, Integer> additionalAbilityMinimums,
         int minEssence,
         String cost,
         String type,
@@ -22,6 +24,7 @@ record ParsedCharm(
                 name,
                 ability,
                 minAbility,
+                additionalAbilityMinimums,
                 minEssence,
                 cost,
                 type,
