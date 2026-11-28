@@ -1,7 +1,6 @@
 package com.vibethema.viewmodel;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +16,7 @@ import com.vibethema.viewmodel.equipment.EquipmentViewModel;
 import com.vibethema.viewmodel.experience.ExperienceViewModel;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.utils.notifications.NotificationObserver;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
@@ -65,17 +65,13 @@ public class MainViewModelTest {
 
         // By default, assume core data is imported for these tests
         when(systemDataService.isCoreDataImported()).thenReturn(true);
-        // Important: loadWeapon should be stubbed to return null (or a mock) to avoid race
-        // conditions
-        // with the background thread during mock setup for other methods.
         CountDownLatch initialLoadFinished = new CountDownLatch(1);
-        when(equipmentService.loadWeapon(anyString()))
+        when(equipmentService.loadEquipmentTags()).thenReturn(new HashMap<>());
+        when(charmDataService.loadKeywords())
                 .thenAnswer(invocation -> {
                     initialLoadFinished.countDown();
-                    return null;
+                    return Collections.emptyList();
                 });
-        when(equipmentService.loadEquipmentTags()).thenReturn(new HashMap<>());
-        when(charmDataService.loadKeywords()).thenReturn(Collections.emptyList());
 
         viewModel =
                 new MainViewModel(
@@ -105,7 +101,6 @@ public class MainViewModelTest {
         mockKeyword.setDescription("Causes aggravated damage");
 
         // Stub local mocks BEFORE creating the ViewModel
-        when(localEquipmentService.loadWeapon(anyString())).thenReturn(null);
         doReturn(mockTags).when(localEquipmentService).loadEquipmentTags();
         doReturn(List.of(mockKeyword)).when(localCharmDataService).loadKeywords();
 
@@ -199,6 +194,42 @@ public class MainViewModelTest {
         } finally {
             Messenger.unsubscribe("request_save_as", observer);
         }
+    }
+
+    @Test
+    void loadsASavedCharacterWithoutAddingDefaultWeapons() {
+        var file = tempDir.resolve("Väinö.vbtm").toFile();
+        viewModel.getData().nameProperty().set("Väinö");
+        viewModel.saveCharacter(file);
+        when(equipmentService.loadWeapon(com.vibethema.model.equipment.Weapon.UNARMED_ID))
+                .thenReturn(new com.vibethema.model.equipment.Weapon("Unarmed"));
+        viewModel.resetToNew();
+        assertFalse(data.getWeapons().isEmpty());
+
+        assertTrue(viewModel.loadCharacter(file));
+        assertEquals(file, viewModel.currentFileProperty().get());
+        assertEquals("Väinö", data.nameProperty().get());
+        assertTrue(data.getWeapons().isEmpty());
+        assertFalse(viewModel.dirtyProperty().get());
+    }
+
+    @Test
+    void failedCharacterLoadPreservesTheCurrentCharacter() throws Exception {
+        var original = tempDir.resolve("current.vbtm").toFile();
+        viewModel.saveCharacter(original);
+        data.nameProperty().set("Unsaved name");
+        var invalid = tempDir.resolve("invalid.vbtm");
+        Files.writeString(
+                invalid,
+                """
+                {"mode":"EXPERIENCED","name":"Other name","caste":"INVALID_CASTE"}
+                """);
+
+        assertFalse(viewModel.loadCharacter(invalid.toFile()));
+        assertEquals(original, viewModel.currentFileProperty().get());
+        assertEquals("Unsaved name", data.nameProperty().get());
+        assertEquals(CharacterMode.CREATION, data.getMode());
+        assertTrue(viewModel.dirtyProperty().get());
     }
 
     @Test

@@ -102,6 +102,7 @@ The project strictly follows the **Model-View-ViewModel (MVVM)** pattern using t
 - **`SystemDataService`**: Checks for core book data presence.
 - **`PathService`**: Provides standard, platform-specific paths for app data and config.
 - **`UserPreferencesService`**: Manages persistent user settings (Paper Size, Base Theme).
+- **`SessionStateService`**: Stores the last character file, selected main tab, and window geometry across launches.
 - **`PdfExtractor`**: Coordinates registered PDF book imports and checks catalog dependencies.
 - **`PdfExportService`**: Exports character and charms to formatted PDF sheets.
 - **`EquipmentDialogService`**: Provides MVVM-based dialogs for adding/editing equipment.

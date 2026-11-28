@@ -62,8 +62,8 @@ Main tabs currently include:
 8. Equipment (lazy)
 9. Experience (shown when the character is in experienced mode)
 
-The first tab is eagerly created; most expensive tabs are lazy-loaded. `ViewCache` warms selected views during the
-splash-screen load to reduce first-use latency.
+The first tab is eagerly created; most expensive tabs are lazy-loaded. The start screen prepares the main view
+when Core data is available to reduce first-use latency.
 
 The main coordination path is:
 
@@ -105,6 +105,10 @@ the model to a new-character state while preserving the model object identity.
 Save/load is orchestrated by `MainViewModel`; saving clears `dirty`, sets the current file, and updates the window
 title. A dirty character is shown with `*` in the title and triggers discard/save confirmation before destructive
 navigation.
+
+On exit, `Main` uses `SessionStateService` to store the open character file, selected main tab, and window geometry
+in `session.json` under `PathService.getConfigPath()`. On launch, a file opened explicitly takes precedence. If the
+previous character cannot be opened, the app shows the start screen. Session restoration reads the saved `.vbtm`.
 
 ## Character modes and rule calculations
 

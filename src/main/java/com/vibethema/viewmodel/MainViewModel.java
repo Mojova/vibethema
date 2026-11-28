@@ -22,7 +22,6 @@ import com.vibethema.viewmodel.martialarts.MartialArtsViewModel;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -158,16 +157,8 @@ public class MainViewModel implements ViewModel {
 
         new Thread(
                         () -> {
-                            // Load global data
                             loadTagDescriptions();
                             loadKeywords();
-
-                            // Load character-specific defaults if this is a new character (no
-                            // weapons yet)
-                            if (data.getWeapons().isEmpty()) {
-                                new CharacterFactory()
-                                        .initializeDefaultEquipment(data, equipmentService);
-                            }
                         },
                         "MainViewModel-Data-Loader")
                 .start();
@@ -364,19 +355,31 @@ public class MainViewModel implements ViewModel {
         }
     }
 
-    public void loadCharacter(File file) {
-        if (file == null) return;
-        try (FileReader reader = new FileReader(file)) {
+    public boolean loadCharacter(File file) {
+        if (file == null) return false;
+        try (var reader = Files.newBufferedReader(file.toPath())) {
             CharacterSaveState state = new Gson().fromJson(reader, CharacterSaveState.class);
-            if (state != null) {
+            if (state == null) return false;
+
+            CharacterSaveState previous = data.exportState();
+            boolean wasDirty = data.dirtyProperty().get();
+            try {
                 data.importState(state, equipmentService);
-                if (gameplayViewModel != null) gameplayViewModel.reset();
-                currentFile.set(file);
-                data.setDirty(false);
-                undoManager.clear();
+            } catch (RuntimeException ex) {
+                data.importState(previous, equipmentService);
+                data.setDirty(wasDirty);
+                throw ex;
+            } finally {
+                cancelTextCheckpointTimers();
             }
+            if (gameplayViewModel != null) gameplayViewModel.reset();
+            currentFile.set(file.getAbsoluteFile());
+            data.setDirty(false);
+            undoManager.clear();
+            return true;
         } catch (Exception ex) {
             logger.error("Failed to load character from {}", file.getAbsolutePath(), ex);
+            return false;
         }
     }
 
@@ -805,10 +808,7 @@ public class MainViewModel implements ViewModel {
         undoManager.clear();
         if (gameplayViewModel != null) gameplayViewModel.reset();
         this.data.clear();
-        Weapon unarmed = equipmentService.loadWeapon(Weapon.UNARMED_ID);
-        if (unarmed != null) {
-            data.getWeapons().add(unarmed.copy());
-        }
+        new CharacterFactory().initializeDefaultEquipment(data, equipmentService);
         this.currentFile.set(null);
         this.data.setDirty(false);
         Messenger.publish("refresh_all_ui");

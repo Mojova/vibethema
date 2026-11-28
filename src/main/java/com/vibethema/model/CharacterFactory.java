@@ -7,9 +7,8 @@ import com.vibethema.service.EquipmentDataService;
 public class CharacterFactory {
 
     /**
-     * Creates a new character and initializes it with default equipment if available.
+     * Creates a new character with the standard starting traits.
      *
-     * @param equipmentService The service to fetch global equipment from.
      * @return A newly initialized CharacterData instance.
      */
     public static CharacterData createNewCharacter() {
@@ -18,10 +17,7 @@ public class CharacterFactory {
         return character;
     }
 
-    /**
-     * Initializes a character with default equipment. This should be called from a background
-     * thread.
-     */
+    /** Initializes a new character with default equipment if available. */
     public void initializeDefaultEquipment(
             CharacterData character, EquipmentDataService equipmentService) {
         if (equipmentService != null) {

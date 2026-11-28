@@ -31,7 +31,6 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.util.*;
-import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.fxml.Initializable;
 import javafx.geometry.Bounds;
@@ -43,6 +42,7 @@ import javafx.scene.layout.*;
 import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -286,7 +286,7 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
 
                     File file = fileChooser.showOpenDialog(getScene().getWindow());
                     if (file != null) {
-                        viewModel.loadCharacter(file);
+                        loadCharacter(file);
                     }
                 });
         addObserver(
@@ -345,12 +345,7 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
                     if (payload != null
                             && payload.length > 0
                             && payload[0] instanceof String tabTitle) {
-                        for (Tab tab : mainTabPane.getTabs()) {
-                            if (tabTitle.equals(tab.getText())) {
-                                mainTabPane.getSelectionModel().select(tab);
-                                break;
-                            }
-                        }
+                        selectTab(tabTitle);
                     }
                 });
 
@@ -438,6 +433,38 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
         observers.forEach(obs -> Messenger.unsubscribe(null, obs));
         observers.clear();
         if (equipmentTab != null) equipmentTab.cleanup();
+    }
+
+    public File getCharacterFile() {
+        return viewModel.currentFileProperty().get();
+    }
+
+    public String getSelectedTab() {
+        return viewModel.currentTabIdProperty().get();
+    }
+
+    public void selectTab(String title) {
+        for (Tab tab : mainTabPane.getTabs()) {
+            if (tab.getText().equals(title)) {
+                mainTabPane.getSelectionModel().select(tab);
+                return;
+            }
+        }
+    }
+
+    public void openCharacter(File file) {
+        if (confirmDiscardChanges() && loadCharacter(file)) selectTab("Stats");
+    }
+
+    private boolean loadCharacter(File file) {
+        if (viewModel.loadCharacter(file)) return true;
+
+        Alert alert =
+                new Alert(Alert.AlertType.ERROR, "Could not load character: " + file.getName());
+        alert.initOwner(getScene().getWindow());
+        applyDialogStyle(alert);
+        alert.showAndWait();
+        return false;
     }
 
     private Tab createCharmsLazyTab(String title, String filterType) {
@@ -593,7 +620,10 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
         preferencesItem.setOnAction(e -> viewModel.onPreferencesRequest());
 
         MenuItem quitItem = new MenuItem("Quit");
-        quitItem.setOnAction(e -> Platform.exit());
+        quitItem.setOnAction(e -> {
+            var window = getScene().getWindow();
+            window.fireEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
+        });
 
         fileMenu.getItems()
                 .addAll(
@@ -921,7 +951,7 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
         if (result.isPresent()) {
             if (result.get() == saveBtn) {
                 viewModel.onSaveRequest();
-                return false; // Action is handled asynchronously or as part of save flow
+                return !viewModel.dirtyProperty().get();
             } else if (result.get() == discardBtn) {
                 return true;
             }

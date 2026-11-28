@@ -2,6 +2,7 @@ package com.vibethema.ui;
 
 import com.vibethema.service.SourceManifest;
 import com.vibethema.service.pdf.PdfBookRegistry;
+import com.vibethema.ui.util.ViewCache;
 import com.vibethema.viewmodel.MainViewModel;
 import com.vibethema.viewmodel.StartScreenViewModel;
 import com.vibethema.viewmodel.util.Messenger;
@@ -11,6 +12,7 @@ import de.saxsys.mvvmfx.ViewTuple;
 import java.io.File;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
@@ -19,6 +21,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Stage;
 
 /** View for the initial start screen, implementing JavaView for StartScreenViewModel. */
 public class StartScreen extends StackPane implements JavaView<StartScreenViewModel> {
@@ -29,6 +32,7 @@ public class StartScreen extends StackPane implements JavaView<StartScreenViewMo
     private final Button loadBtn = new Button("_Load Existing Character");
     private final Button importBtn = new Button("_Import Core PDF");
     private final Label statusLabel = new Label();
+    private ViewTuple<MainView, MainViewModel> characterView;
 
     public StartScreen() {
         getStyleClass().add("start-screen");
@@ -101,16 +105,12 @@ public class StartScreen extends StackPane implements JavaView<StartScreenViewMo
         Messenger.subscribe(
                 "show_main_view",
                 (name, payload) -> {
-                    ViewTuple<MainView, MainViewModel> viewTuple =
-                            com.vibethema.ui.util.ViewCache.get(MainView.class);
-                    MainView mainView = (MainView) viewTuple.getView();
-
-                    // If a file was provided as payload, load it into the new view model
+                    if (getScene() == null) return;
                     if (payload != null && payload.length > 0 && payload[0] instanceof File file) {
-                        viewTuple.getViewModel().loadCharacter(file);
+                        openCharacter(file);
+                    } else {
+                        showCharacter(null, null);
                     }
-
-                    getScene().setRoot(mainView);
                 });
 
         // Handle file open dialog request
@@ -155,5 +155,49 @@ public class StartScreen extends StackPane implements JavaView<StartScreenViewMo
                 importBtn.requestFocus();
             }
         });
+    }
+
+    public boolean showCharacter(File file, String selectedTab) {
+        if (!isCoreDataImported()) return false;
+        preloadCharacterView();
+
+        MainViewModel character = characterView.getViewModel();
+        if (file == null) {
+            character.resetToNew();
+        } else if (!character.loadCharacter(file)) {
+            return false;
+        }
+
+        MainView view = (MainView) characterView.getView();
+        view.selectTab(selectedTab);
+        var scene = getScene();
+        scene.setRoot(view);
+        if (scene.getWindow() instanceof Stage stage) {
+            stage.setTitle(character.windowTitleProperty().get());
+        }
+        characterView = null;
+        return true;
+    }
+
+    public void openCharacter(File file) {
+        if (showCharacter(file, null)) return;
+
+        String message =
+                isCoreDataImported()
+                        ? "Could not load character: " + file.getName()
+                        : "Import the Exalted 3rd Edition Core PDF before loading characters.";
+        Alert alert = new Alert(Alert.AlertType.ERROR, message);
+        alert.initOwner(getScene().getWindow());
+        alert.showAndWait();
+    }
+
+    public void preloadCharacterView() {
+        if (characterView == null && isCoreDataImported()) {
+            characterView = ViewCache.get(MainView.class);
+        }
+    }
+
+    private boolean isCoreDataImported() {
+        return viewModel.coreDataImportedProperty().get();
     }
 }
