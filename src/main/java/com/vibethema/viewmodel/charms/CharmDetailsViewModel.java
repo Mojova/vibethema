@@ -9,7 +9,6 @@ import com.vibethema.viewmodel.MainViewModel.CheckpointRequest;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import javafx.beans.property.*;
 import javafx.collections.FXCollections;
@@ -105,31 +104,9 @@ public class CharmDetailsViewModel implements ViewModel {
 
         detailTitle.set(c.getName());
 
-        String prereqStr = describePrerequisites(c.getPrerequisites());
-
-        if (CharmPurchaseRules.requiresStorytellerApproval(c)) prereqStr = "Storyteller approval";
-        List<String> minimums = new ArrayList<>();
-        if (!"Evocation".equals(filterType.get())
-                && !(c instanceof SolarCharm solar && solar.isSpecial())) {
-            minimums.add(c.getAbility() + " " + c.getMinAbility());
-        }
-        if (c instanceof SolarCharm solar) {
-            solar.getAdditionalAbilityMinimums()
-                    .forEach((name, rating) -> minimums.add(name + " " + rating));
-        }
-        minimums.add("Essence " + c.getMinEssence());
-        String baseReqs = "Mins: " + String.join(", ", minimums) + "\nPrereqs: " + prereqStr;
-        if (c instanceof SolarCharm solar && solar.getRepurchaseEssence() != null) {
-            baseReqs += "\nRepurchase: Essence " + solar.getRepurchaseEssence();
-        }
-        if (c.getRulesRevisionSource() != null) {
-            baseReqs += "\nRules revised by " + c.getRulesRevisionSource();
-        }
-
-        if (c.getImportWarnings() != null && !c.getImportWarnings().isEmpty()) {
-            baseReqs = "⚠️ WARNING: Problematic Import\n" + baseReqs;
-        }
-        detailReqs.set(baseReqs);
+        detailReqs.set(
+                CharmRequirementsText.describe(
+                        c, "Evocation".equals(filterType.get()), data, this::resolveCharmName));
         costText.set(c.getCost() != null ? c.getCost() : "");
         typeText.set(c.getType() != null ? c.getType() : "");
         durationText.set(c.getDuration() != null ? c.getDuration() : "");
@@ -140,47 +117,6 @@ public class CharmDetailsViewModel implements ViewModel {
         editBtnVisible.set(true);
     }
 
-    private String describePrerequisites(PrerequisiteRule rule) {
-        if (rule == null) return "None";
-        return switch (rule.getType()) {
-            case "charm" -> resolveCharmName(rule.getCharmId());
-            case "allOf" -> joinRules(rule.getRequirements(), " and ");
-            case "anyOf" -> joinRules(rule.getOptions(), " or ");
-            case "countOf" ->
-                    "Any "
-                            + rule.getCount()
-                            + " of: "
-                            + rule.getCharmIds().stream()
-                                    .map(this::resolveCharmName)
-                                    .collect(java.util.stream.Collectors.joining(", "));
-            case "countFromAbilities" -> {
-                String from =
-                        rule.getAbilities() == null ? "" : String.join(", ", rule.getAbilities());
-                if (rule.isExcludeExcellencies()) {
-                    yield "Other non-Excellency "
-                            + from
-                            + " Charms: "
-                            + rule.getSatisfiedCount(data)
-                            + "/"
-                            + rule.getCount();
-                }
-                yield "Any " + rule.getCount() + " Charms from " + from;
-            }
-            case "countFromSingleAbility" -> "Any " + rule.getCount() + " Charms from one Ability";
-            case "bridgeFromOtherAbility" ->
-                    "Any " + rule.getRequiredCount(data) + " Charms from one other Ability";
-            case "countMatchingPredicate" -> {
-                String predicate = rule.getPredicate();
-                String casteFavoredPrefix = "abilityIsCasteOrFavored:";
-                if (predicate != null && predicate.startsWith(casteFavoredPrefix)) {
-                    yield predicate.substring(casteFavoredPrefix.length()) + " as Caste or Favored";
-                }
-                yield "Any " + rule.getCount() + " Charms that " + predicate;
-            }
-            default -> "Unrecognized prerequisite";
-        };
-    }
-
     private String resolveCharmName(String id) {
         if (selectedCharm.get() instanceof Evocation artifactNode) {
             for (Evocation node : data.getEvocations(artifactNode.getArtifactId())) {
@@ -188,13 +124,6 @@ public class CharmDetailsViewModel implements ViewModel {
             }
         }
         return dataService.getCharmName(id);
-    }
-
-    private String joinRules(List<PrerequisiteRule> rules, String separator) {
-        if (rules == null || rules.isEmpty()) return "None";
-        return rules.stream()
-                .map(this::describePrerequisites)
-                .collect(java.util.stream.Collectors.joining(separator));
     }
 
     private void updateButtonStates(Charm c) {

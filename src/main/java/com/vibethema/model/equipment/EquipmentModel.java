@@ -3,6 +3,8 @@ package com.vibethema.model.equipment;
 import java.util.function.Consumer;
 import javafx.beans.Observable;
 import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
@@ -10,16 +12,25 @@ import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 public class EquipmentModel {
-    private final ObservableList<Weapon> weapons = FXCollections.observableArrayList();
+    private final ObservableList<Weapon> weapons =
+            FXCollections.observableArrayList(weapon ->
+                    new Observable[] {
+                        weapon.martialArtsStyleIdProperty(), weapon.specialtyIdProperty()
+                    });
     private final ObservableList<Armor> armors =
-            FXCollections.observableArrayList(
-                    armor -> new Observable[] {armor.soakProperty(), armor.hardnessProperty()});
+            FXCollections.observableArrayList(armor ->
+                    new Observable[] {
+                        armor.soakProperty(),
+                        armor.hardnessProperty(),
+                        armor.mobilityPenaltyProperty()
+                    });
     private final ObservableList<Hearthstone> hearthstones = FXCollections.observableArrayList();
     private final ObservableList<OtherEquipment> otherEquipment =
             FXCollections.observableArrayList();
 
     private final IntegerProperty armorSoak = new SimpleIntegerProperty(0);
     private final IntegerProperty totalHardness = new SimpleIntegerProperty(0);
+    private final ReadOnlyIntegerWrapper armorMobilityPenalty = new ReadOnlyIntegerWrapper();
 
     private final Consumer<Void> dirtyListener;
     private final Runnable statUpdateTrigger;
@@ -95,15 +106,18 @@ public class EquipmentModel {
     private void updateArmorStats() {
         int soakVal = 0;
         int hardnessVal = 0;
+        int mobilityPenalty = 0;
         for (Armor a : armors) {
             if (a.isEquipped()) {
                 soakVal = a.getSoak();
                 hardnessVal = a.getHardness();
+                mobilityPenalty = a.getMobilityPenalty();
                 break;
             }
         }
         armorSoak.set(soakVal);
         totalHardness.set(hardnessVal);
+        armorMobilityPenalty.set(mobilityPenalty);
         markDirty();
         statUpdateTrigger.run();
     }
@@ -130,5 +144,9 @@ public class EquipmentModel {
 
     public IntegerProperty totalHardnessProperty() {
         return totalHardness;
+    }
+
+    public ReadOnlyIntegerProperty armorMobilityPenaltyProperty() {
+        return armorMobilityPenalty.getReadOnlyProperty();
     }
 }

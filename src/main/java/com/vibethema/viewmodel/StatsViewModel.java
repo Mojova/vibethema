@@ -2,6 +2,7 @@ package com.vibethema.viewmodel;
 
 import com.vibethema.model.*;
 import com.vibethema.model.combat.*;
+import com.vibethema.model.equipment.Weapon;
 import com.vibethema.model.traits.*;
 import com.vibethema.viewmodel.equipment.AttackPoolRowViewModel;
 import com.vibethema.viewmodel.stats.AbilityRowViewModel;
@@ -11,6 +12,8 @@ import com.vibethema.viewmodel.stats.DerivedStatViewModel;
 import com.vibethema.viewmodel.stats.SpecialtyRowViewModel;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
@@ -46,7 +49,8 @@ public class StatsViewModel implements ViewModel {
                         Ability.DODGE,
                         data.evasionProperty(),
                         data.evasionProperty().add(data.evasionBonusProperty()),
-                        false);
+                        false,
+                        data.armorMobilityPenaltyProperty());
         joinBattle =
                 new DerivedStatViewModel(
                         data,
@@ -139,10 +143,18 @@ public class StatsViewModel implements ViewModel {
     }
 
     private void updateAttackPoolRows() {
-        attackPoolRows.setAll(
+        Map<Weapon, AttackPoolRowViewModel> existing = new HashMap<>();
+        attackPoolRows.forEach(row -> existing.put(row.getWeapon(), row));
+        var rows =
                 data.getAttackPools().stream()
-                        .map(AttackPoolRowViewModel::new)
-                        .collect(Collectors.toList()));
+                        .map(pool -> {
+                            var row = existing.get(pool.getWeapon());
+                            if (row == null) return new AttackPoolRowViewModel(data, pool);
+                            row.updatePool(pool);
+                            return row;
+                        })
+                        .toList();
+        if (!attackPoolRows.equals(rows)) attackPoolRows.setAll(rows);
     }
 
     private void updateMaTotal() {

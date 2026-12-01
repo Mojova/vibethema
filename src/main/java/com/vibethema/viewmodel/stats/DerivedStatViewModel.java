@@ -7,6 +7,7 @@ import com.vibethema.model.traits.Specialty;
 import java.util.stream.Collectors;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.StringBinding;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.value.ObservableIntegerValue;
 import javafx.beans.value.ObservableNumberValue;
 
@@ -22,6 +23,26 @@ public class DerivedStatViewModel {
             ObservableIntegerValue base,
             ObservableNumberValue withSpecialty,
             boolean dicePool) {
+        this(
+                data,
+                title,
+                attribute,
+                ability,
+                base,
+                withSpecialty,
+                dicePool,
+                new SimpleIntegerProperty());
+    }
+
+    public DerivedStatViewModel(
+            CharacterData data,
+            String title,
+            Attribute attribute,
+            Ability ability,
+            ObservableIntegerValue base,
+            ObservableNumberValue withSpecialty,
+            boolean dicePool,
+            ObservableIntegerValue armorMobilityPenalty) {
         var attributeDots = data.getAttribute(attribute);
         var abilityDots = data.getAbility(ability);
         var specialties = data.getSpecialties();
@@ -66,7 +87,11 @@ public class DerivedStatViewModel {
                                             + " "
                                             + abilityDots.get();
                             String baseCalculation =
-                                    formatCalculation(traits, base.get(), dicePool);
+                                    formatCalculation(
+                                            traits,
+                                            base.get(),
+                                            dicePool,
+                                            armorMobilityPenalty.get());
                             if (specialtyNames.get().isEmpty()) {
                                 return baseCalculation;
                             }
@@ -75,13 +100,17 @@ public class DerivedStatViewModel {
                                     + specialtyNames.get()
                                     + "\n"
                                     + formatCalculation(
-                                            traits + " + 1", withSpecialty.intValue(), dicePool);
+                                            traits + " + 1",
+                                            withSpecialty.intValue(),
+                                            dicePool,
+                                            armorMobilityPenalty.get());
                         },
                         attributeDots,
                         abilityDots,
                         base,
                         withSpecialty,
-                        specialtyNames);
+                        specialtyNames,
+                        armorMobilityPenalty);
     }
 
     public StringBinding summaryProperty() {
@@ -96,9 +125,15 @@ public class DerivedStatViewModel {
         return dicePool ? value + (value == 1 ? " die" : " dice") : Integer.toString(value);
     }
 
-    private static String formatCalculation(String traits, int result, boolean dicePool) {
-        return dicePool
-                ? traits + " = " + formatValue(result, true)
-                : "(" + traits + ") ÷ 2 = " + result + " (rounded up)";
+    private static String formatCalculation(
+            String traits, int result, boolean dicePool, int armorMobilityPenalty) {
+        if (dicePool) return traits + " = " + formatValue(result, true);
+        String division = "(" + traits + ") ÷ 2";
+        if (armorMobilityPenalty == 0) return division + " = " + result + " (rounded up)";
+        String modifier =
+                armorMobilityPenalty < 0
+                        ? " − " + -(long) armorMobilityPenalty
+                        : " + " + armorMobilityPenalty;
+        return division + " (rounded up)" + modifier + " (armor) = " + result;
     }
 }

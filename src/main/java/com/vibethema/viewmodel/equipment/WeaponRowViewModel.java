@@ -40,6 +40,8 @@ public class WeaponRowViewModel implements ViewModel {
         weapon.getTags()
                 .addListener((ListChangeListener<String>) c -> updateAvailableSpecialties());
         weapon.rangeProperty().addListener((obs, ov, nv) -> updateAvailableSpecialties());
+        weapon.martialArtsStyleIdProperty()
+                .addListener((obs, ov, nv) -> updateAvailableSpecialties());
         characterSpecialties.addListener(
                 (ListChangeListener<Specialty>) c -> updateAvailableSpecialties());
 
@@ -70,9 +72,9 @@ public class WeaponRowViewModel implements ViewModel {
             if (melee && "Melee".equals(abil)) availableSpecialties.add(s);
             else if (archery && "Archery".equals(abil)) availableSpecialties.add(s);
             else if (thrown && "Thrown".equals(abil)) availableSpecialties.add(s);
-            else if (brawl
-                    && ("Brawl".equals(abil) || (abil != null && abil.contains("Martial Arts"))))
-                availableSpecialties.add(s);
+            else if (brawl && "Brawl".equals(abil)) availableSpecialties.add(s);
+            else if (weapon.getMartialArtsStyleId() != null
+                    && s.isNamedForAbility(Ability.MARTIAL_ARTS)) availableSpecialties.add(s);
         }
 
         // Ensure selection remains valid

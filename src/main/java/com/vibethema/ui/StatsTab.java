@@ -3,6 +3,7 @@ package com.vibethema.ui;
 import com.vibethema.model.*;
 import com.vibethema.model.traits.*;
 import com.vibethema.viewmodel.StatsViewModel;
+import com.vibethema.viewmodel.equipment.AttackPoolRowViewModel;
 import com.vibethema.viewmodel.stats.*;
 import de.saxsys.mvvmfx.InjectViewModel;
 import de.saxsys.mvvmfx.JavaView;
@@ -70,7 +71,7 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
                             content.getChildren()
                                     .addAll(
                                             createStatsRow(data),
-                                            createAttackPoolsSection(data),
+                                            createAttackPoolsSection(),
                                             createGreatCurseSection(data));
                             contentLoaded = true;
                         });
@@ -616,7 +617,7 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
         return new VBox(2, summary, details);
     }
 
-    private VBox createAttackPoolsSection(CharacterData data) {
+    private VBox createAttackPoolsSection() {
         VBox section = new VBox(5);
         Label title = new Label("Attack Pools");
         title.getStyleClass().add("subsection-title");
@@ -628,8 +629,8 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
         // Headers row
         HBox headerRow = new HBox(15);
         headerRow.setAlignment(Pos.CENTER_LEFT);
-        String[] headers = {"St", "Weapon", "Withering", "Decisive", "Damage", "Parry"};
-        int[] widths = {20, 120, 100, 60, 60, 50};
+        String[] headers = {"St", "Weapon", "Ability", "Withering", "Decisive", "Damage", "Parry"};
+        int[] widths = {20, 120, 150, 165, 60, 60, 50};
         for (int i = 0; i < headers.length; i++) {
             Label hl = new Label(headers[i]);
             hl.getStyleClass().add("sidebar-stat-header");
@@ -638,13 +639,14 @@ public class StatsTab extends ScrollPane implements JavaView<StatsViewModel>, In
         }
 
         VBox listContainer = new VBox(8);
-        Bindings.bindContent(
-                listContainer.getChildren(),
-                viewModel.getAttackPoolRows().stream()
-                        .map(AttackPoolRowView::new)
-                        .collect(
-                                Collectors.collectingAndThen(
-                                        Collectors.toList(), FXCollections::observableArrayList)));
+        var rows = viewModel.getAttackPoolRows();
+        Runnable refreshRows =
+                () ->
+                        listContainer
+                                .getChildren()
+                                .setAll(rows.stream().map(AttackPoolRowView::new).toList());
+        refreshRows.run();
+        rows.addListener((ListChangeListener<AttackPoolRowViewModel>) change -> refreshRows.run());
 
         attackList.getChildren().addAll(headerRow, listContainer);
 

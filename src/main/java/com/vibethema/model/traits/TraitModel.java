@@ -153,7 +153,11 @@ public class TraitModel {
                         });
 
         martialArtsStyles.addListener(
-                (javafx.collections.ListChangeListener<? super MartialArtsStyle>) c -> markDirty());
+                (javafx.collections.ListChangeListener<? super MartialArtsStyle>)
+                        c -> {
+                            markDirty();
+                            statUpdateTrigger.run();
+                        });
 
         crafts.addListener(
                 (javafx.collections.ListChangeListener<? super CraftAbility>) c -> markDirty());

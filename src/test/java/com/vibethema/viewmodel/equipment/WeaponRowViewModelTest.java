@@ -69,4 +69,14 @@ class WeaponRowViewModelTest {
 
         assertEquals(brawlSpec.getId(), weapon.getSpecialtyId());
     }
+
+    @Test
+    void selectedStyleOffersMartialArtsSpecialtyOnMeleeWeapons() {
+        weapon.getTags().setAll("Melee");
+        var specialty = new Specialty("Sweeps", "Martial Arts");
+        characterSpecialties.add(specialty);
+        assertFalse(viewModel.getAvailableSpecialties().contains(specialty));
+        weapon.setMartialArtsStyleId("staff-style");
+        assertTrue(viewModel.getAvailableSpecialties().contains(specialty));
+    }
 }

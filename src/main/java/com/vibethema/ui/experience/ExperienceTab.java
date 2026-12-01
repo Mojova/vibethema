@@ -5,6 +5,7 @@ import com.vibethema.viewmodel.experience.ExperienceViewModel;
 import com.vibethema.viewmodel.experience.XpAwardRowViewModel;
 import de.saxsys.mvvmfx.InjectViewModel;
 import de.saxsys.mvvmfx.JavaView;
+import javafx.beans.binding.Bindings;
 import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -75,8 +76,8 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
                         title,
                         awardsListContainer,
                         new Separator(),
-                        createEntryForm(false),
-                        new HBox(20, regularSummaryLabel, solarSummaryLabel));
+                        createAwardForm(),
+                        new FlowPane(20, 4, regularSummaryLabel, solarSummaryLabel));
         return panel;
     }
 
@@ -100,29 +101,92 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
         viewModel.experienceStatusProperty().addListener((obs, oldV, newV) -> refreshSpendLog());
         refreshSpendLog();
 
-        panel.getChildren().addAll(title, createEntryForm(true), logScroll);
+        panel.getChildren().addAll(title, createSpendingForm(), logScroll);
         return panel;
     }
 
-    private HBox createEntryForm(boolean expenditure) {
+    private VBox createAwardForm() {
         TextField description = new TextField();
-        description.setPromptText(expenditure ? "e.g. Sorcerous working" : "e.g. Session 5");
-        description.setAccessibleText(
-                expenditure ? "Expenditure description" : "Award description");
-        HBox.setHgrow(description, Priority.ALWAYS);
+        description.setId("experience_award_description");
+        description.setPromptText("e.g. Session 5");
+        description.setAccessibleText("Award description");
 
-        int initialAmount = expenditure ? 1 : 5;
-        Spinner<Integer> amount = new Spinner<>(1, 999, initialAmount);
+        TextField regular = createAwardAmount("experience_award_regular", "Regular XP");
+        TextField solar = createAwardAmount("experience_award_solar", "Solar XP");
+        Button add = new Button("Add award");
+        add.setId("experience_award_add");
+        add.getStyleClass().addAll("action-btn", "add-btn");
+        add.disableProperty()
+                .bind(
+                        Bindings.createBooleanBinding(
+                                () ->
+                                        description.getText().isBlank()
+                                                || (awardAmount(regular) == 0
+                                                        && awardAmount(solar) == 0),
+                                description.textProperty(),
+                                regular.textProperty(),
+                                solar.textProperty()));
+        add.setOnAction(event -> {
+            if (viewModel.addAward(
+                    description.getText(), awardAmount(regular), awardAmount(solar))) {
+                description.clear();
+                regular.clear();
+                solar.clear();
+                description.requestFocus();
+            }
+        });
+        return new VBox(
+                8,
+                description,
+                new FlowPane(
+                        8,
+                        8,
+                        labelAwardAmount("Regular XP", regular),
+                        labelAwardAmount("Solar XP", solar),
+                        add));
+    }
+
+    private static TextField createAwardAmount(String id, String label) {
+        TextField field = new TextField();
+        field.setId(id);
+        field.setAccessibleText(label);
+        field.setPrefColumnCount(3);
+        field.setPromptText("0");
+        field.setTextFormatter(
+                new TextFormatter<>(change ->
+                        change.getControlNewText().matches("[0-9]{0,3}") ? change : null));
+        return field;
+    }
+
+    private static HBox labelAwardAmount(String text, TextField amount) {
+        Label label = new Label(text);
+        label.setId(amount.getId() + "_label");
+        label.setLabelFor(amount);
+        HBox field = new HBox(6, label, amount);
+        field.setAlignment(Pos.CENTER_LEFT);
+        return field;
+    }
+
+    private static int awardAmount(TextField amount) {
+        return amount.getText().isEmpty() ? 0 : Integer.parseInt(amount.getText());
+    }
+
+    private VBox createSpendingForm() {
+        TextField description = new TextField();
+        description.setPromptText("e.g. Sorcerous working");
+        description.setAccessibleText("Expenditure description");
+
+        Spinner<Integer> amount = new Spinner<>(1, 999, 1);
         amount.setEditable(true);
         amount.setPrefWidth(75);
         amount.setAccessibleText("XP amount");
 
         CheckBox solar = new CheckBox("Solar XP");
-        Button add = new Button(expenditure ? "Record spending" : "Add award");
+        Button add = new Button("Record spending");
         add.getStyleClass().addAll("action-btn", "add-btn");
         add.disableProperty()
                 .bind(
-                        javafx.beans.binding.Bindings.createBooleanBinding(
+                        Bindings.createBooleanBinding(
                                 () -> description.getText().isBlank(), description.textProperty()));
         add.setOnAction(event -> {
             try {
@@ -132,20 +196,15 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
                 return;
             }
             boolean recorded =
-                    expenditure
-                            ? viewModel.addExpenditure(
-                                    description.getText(), amount.getValue(), solar.isSelected())
-                            : viewModel.addAward(
-                                    description.getText(), amount.getValue(), solar.isSelected());
+                    viewModel.addExpenditure(
+                            description.getText(), amount.getValue(), solar.isSelected());
             if (recorded) {
                 description.clear();
-                amount.getValueFactory().setValue(initialAmount);
+                amount.getValueFactory().setValue(1);
                 solar.setSelected(false);
             }
         });
-        HBox row = new HBox(8, description, amount, solar, add);
-        row.setAlignment(Pos.CENTER_LEFT);
-        return row;
+        return new VBox(8, description, new FlowPane(8, 8, amount, solar, add));
     }
 
     // ── Refresh helpers ───────────────────────────────────────────────────────
@@ -191,7 +250,7 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
 
         var status = viewModel.getExperienceStatus();
         for (ExperiencePurchase purchase : status.log) {
-            HBox row = new HBox();
+            HBox row = new HBox(8);
             row.setAlignment(Pos.CENTER_LEFT);
             row.setPadding(new Insets(3, 8, 3, 8));
 
@@ -215,7 +274,6 @@ public class ExperienceTab extends ScrollPane implements JavaView<ExperienceView
                 remove.getStyleClass().add("remove-btn");
                 remove.setAccessibleText("Remove XP expenditure " + purchase.getDescription());
                 remove.setOnAction(event -> viewModel.removeExpenditure(purchase.manualExpense()));
-                row.setSpacing(8);
                 row.getChildren().add(remove);
             }
             spendLogContainer.getChildren().add(row);

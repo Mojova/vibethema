@@ -141,6 +141,7 @@ public class CharacterSaveState {
         public String sourceId;
         public String instanceId;
         public String specialtyId;
+        public String martialArtsStyleId;
         public boolean equipped;
 
         @Override
@@ -153,12 +154,14 @@ public class CharacterSaveState {
                     && Objects.equals(sourceId, that.sourceId)
                     && Objects.equals(item, that.item)
                     && Objects.equals(instanceId, that.instanceId)
-                    && Objects.equals(specialtyId, that.specialtyId);
+                    && Objects.equals(specialtyId, that.specialtyId)
+                    && Objects.equals(martialArtsStyleId, that.martialArtsStyleId);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(item, id, sourceId, instanceId, specialtyId, equipped);
+            return Objects.hash(
+                    item, id, sourceId, instanceId, specialtyId, martialArtsStyleId, equipped);
         }
     }
 

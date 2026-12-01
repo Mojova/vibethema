@@ -44,6 +44,7 @@ import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -411,6 +412,10 @@ public class CharacterData {
 
     public IntegerProperty evasionProperty() {
         return combatStatsModel.evasionProperty();
+    }
+
+    public ReadOnlyIntegerProperty armorMobilityPenaltyProperty() {
+        return equipmentModel.armorMobilityPenaltyProperty();
     }
 
     public IntegerProperty evasionBonusProperty() {
@@ -893,6 +898,7 @@ public class CharacterData {
                     wl.sourceId = w.getSourceId();
                     wl.instanceId = w.getInstanceId();
                     wl.specialtyId = w.getSpecialtyId();
+                    wl.martialArtsStyleId = w.getMartialArtsStyleId();
                     wl.equipped = w.isEquipped();
                     state.weapons.add(wl);
                 });
@@ -1114,6 +1120,7 @@ public class CharacterData {
                                         : java.util.UUID.randomUUID().toString());
                         w.setSourceId(wl.sourceId);
                         w.setSpecialtyId(wl.specialtyId);
+                        w.setMartialArtsStyleId(wl.martialArtsStyleId);
                         w.setEquipped(wl.equipped);
                         getWeapons().add(w);
                     }

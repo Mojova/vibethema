@@ -24,6 +24,7 @@ public class WeaponDialogViewModel implements ViewModel {
     private final ObjectProperty<Weapon.WeaponCategory> category =
             new SimpleObjectProperty<>(Weapon.WeaponCategory.MEDIUM);
     private final BooleanProperty equipped = new SimpleBooleanProperty(false);
+    private final String martialArtsStyleId;
 
     private final ObservableList<TagSelectionViewModel> availableTags =
             FXCollections.observableArrayList();
@@ -37,6 +38,7 @@ public class WeaponDialogViewModel implements ViewModel {
             List<EquipmentDataService.Tag> allWeaponTags,
             ObservableList<Specialty> characterSpecialties) {
         this.characterSpecialties = characterSpecialties;
+        this.martialArtsStyleId = existing == null ? null : existing.getMartialArtsStyleId();
 
         if (existing != null) {
             name.set(existing.getName());
@@ -114,8 +116,8 @@ public class WeaponDialogViewModel implements ViewModel {
             if (melee && "Melee".equals(abil)) filteredSpecialties.add(s);
             else if (archery && "Archery".equals(abil)) filteredSpecialties.add(s);
             else if (thrown && "Thrown".equals(abil)) filteredSpecialties.add(s);
-            else if (brawl
-                    && ("Brawl".equals(abil) || (abil != null && abil.contains("Martial Arts"))))
+            else if (brawl && "Brawl".equals(abil)) filteredSpecialties.add(s);
+            else if (martialArtsStyleId != null && s.isNamedForAbility(Ability.MARTIAL_ARTS))
                 filteredSpecialties.add(s);
         }
 
@@ -191,6 +193,7 @@ public class WeaponDialogViewModel implements ViewModel {
 
         weapon.setSpecialtyId(
                 selectedSpecialty.get() == null ? "" : selectedSpecialty.get().getId());
+        weapon.setMartialArtsStyleId(martialArtsStyleId);
 
         weapon.setStatOverrides(statOverrides);
         return weapon;

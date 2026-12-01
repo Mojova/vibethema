@@ -14,12 +14,16 @@ import com.vibethema.model.gameplay.DiceRoller.Rules;
 import com.vibethema.model.logic.CreationTestCharacters;
 import com.vibethema.model.traits.Ability;
 import com.vibethema.model.traits.Attribute;
+import com.vibethema.model.traits.MartialArtsStyle;
 import com.vibethema.service.CharmDataService;
 import com.vibethema.service.EquipmentDataService;
 import com.vibethema.service.PdfExportService;
 import com.vibethema.service.SystemDataService;
+import com.vibethema.ui.experience.ExperienceTab;
 import com.vibethema.ui.gameplay.GameplayTab;
 import com.vibethema.viewmodel.MainViewModel;
+import com.vibethema.viewmodel.StatsViewModel;
+import com.vibethema.viewmodel.experience.ExperienceViewModel;
 import com.vibethema.viewmodel.gameplay.GameplayViewModel;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +31,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ListChangeListener;
@@ -34,11 +39,14 @@ import javafx.scene.AccessibleAttribute;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -86,6 +94,51 @@ public class MainViewTest {
         }
         latch.await(5, TimeUnit.SECONDS);
         Platform.setImplicitExit(false);
+    }
+
+    @Test
+    void attackPoolAbilityMenuUpdatesTheVisibleRow() throws Exception {
+        var task =
+                new FutureTask<Void>(() -> {
+                    var data = new CharacterData();
+                    var weapon = new Weapon("Staff");
+                    data.getWeapons().add(weapon);
+                    data.getAttribute(Attribute.DEXTERITY).set(3);
+                    data.getAbility(Ability.MELEE).set(2);
+                    var stats = new StatsViewModel(data);
+                    var row = stats.getAttackPoolRows().getFirst();
+                    var view = new AttackPoolRowView(row);
+                    var stage = new Stage();
+                    try {
+                        stage.setScene(new Scene(view));
+                        stage.show();
+                        var selector = (MenuButton) view.lookup("#" + row.getAbilitySelectorId());
+                        assertEquals("Melee", selector.getText());
+                        assertTrue(selector.isDisabled());
+
+                        var style = new MartialArtsStyle("staff-style", "Staff Style", 4);
+                        data.getMartialArtsStyles().add(style);
+                        assertFalse(selector.isDisabled());
+                        selector.show();
+                        assertTrue(selector.isShowing());
+                        selector.getItems().getLast().fire();
+                        selector.hide();
+                        assertEquals("Staff Style", selector.getText());
+                        assertEquals("7", row.decisiveProperty().get());
+                        assertSame(row, stats.getAttackPoolRows().getFirst());
+
+                        selector.show();
+                        selector.getItems().getFirst().fire();
+                        selector.hide();
+                        assertEquals("Melee", selector.getText());
+                        assertEquals("5", row.decisiveProperty().get());
+                    } finally {
+                        stage.close();
+                    }
+                    return null;
+                });
+        Platform.runLater(task);
+        task.get(10, TimeUnit.SECONDS);
     }
 
     @Test
@@ -461,12 +514,73 @@ public class MainViewTest {
     }
 
     @Test
+    void experienceFormLabelsFitAtNarrowWidth() throws Exception {
+        var task =
+                new FutureTask<Void>(() -> {
+                    var model = new ExperienceViewModel(new CharacterData());
+                    var view =
+                            de.saxsys.mvvmfx.FluentViewLoader.javaView(ExperienceTab.class)
+                                    .viewModel(model)
+                                    .load()
+                                    .getCodeBehind();
+                    view.initialize();
+                    var scene = new Scene(view, 560, 400);
+                    scene.getStylesheets()
+                            .add(MainViewTest.class.getResource("/style.css").toExternalForm());
+                    view.applyCss();
+                    view.layout();
+
+                    var controls =
+                            Stream.of(
+                                            view.lookupAll(".check-box").stream(),
+                                            view.lookupAll(".add-btn").stream(),
+                                            Stream.of(
+                                                    view.lookup("#experience_award_regular_label"),
+                                                    view.lookup("#experience_award_solar_label")))
+                                    .flatMap(nodes -> nodes)
+                                    .map(Labeled.class::cast)
+                                    .toList();
+                    var viewport = view.lookup(".viewport");
+                    var viewportBounds = viewport.localToScene(viewport.getLayoutBounds());
+                    assertEquals(5, controls.size());
+                    for (var control : controls) {
+                        assertFalse(control.isTextTruncated(), control.getText());
+                        var bounds = control.localToScene(control.getLayoutBounds());
+                        assertTrue(bounds.getMaxX() <= viewportBounds.getMaxX(), control.getText());
+                    }
+                    var description = (TextField) view.lookup("#experience_award_description");
+                    var regular = (TextField) view.lookup("#experience_award_regular");
+                    var solar = (TextField) view.lookup("#experience_award_solar");
+                    var award = (Button) view.lookup("#experience_award_add");
+                    description.setText("Session 5");
+                    assertTrue(award.isDisabled());
+                    regular.setText("5");
+                    solar.setText("4");
+                    assertFalse(award.isDisabled());
+                    award.fire();
+                    assertEquals(5, model.getExperienceStatus().totalRegularXpAwarded);
+                    assertEquals(4, model.getExperienceStatus().totalSolarXpAwarded);
+                    assertTrue(description.getText().isEmpty());
+                    assertTrue(regular.getText().isEmpty());
+                    assertTrue(solar.getText().isEmpty());
+                    return null;
+                });
+        Platform.runLater(task);
+        task.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
     void gameplayCompletesAndRollsFormulasOnlyForExperiencedCharacters() throws Exception {
         var task =
                 new FutureTask<Void>(() -> {
                     var data = CreationTestCharacters.ready();
                     var charms = Mockito.mock(CharmDataService.class);
-                    for (var charm : CreationTestCharacters.definitions()) {
+                    var definitions = CreationTestCharacters.definitions();
+                    definitions.get(0).setCost("4m");
+                    definitions.get(0).setFullText("First Charm description");
+                    definitions.get(1).setCost("3m, 1wp");
+                    definitions.get(1).setFullText("Second Charm description");
+                    for (var charm : definitions) {
                         when(charms.findCharmById(charm.getId())).thenReturn(charm);
                     }
                     var vm =
@@ -508,6 +622,29 @@ public class MainViewTest {
                         var roll = (Button) view.lookup("#gameplay_roll");
                         var target = (ComboBox<?>) view.lookup("#gameplay_target_number");
                         var doubling = (ComboBox<?>) view.lookup("#gameplay_double_successes");
+                        var owned = (ListView<?>) view.lookup("#gameplay_owned_charms");
+                        var description = (Label) view.lookup("#gameplay_charm_description");
+                        var total = (Label) view.lookup("#gameplay_charm_cost_total");
+                        assertEquals(definitions.size(), owned.getItems().size());
+                        assertTrue(
+                                owned.localToScene(0, 0).getX() > field.localToScene(0, 0).getX());
+                        owned.getSelectionModel().selectFirst();
+                        assertEquals("First Charm description", description.getText());
+                        assertEquals("Combined cost: —", total.getText());
+                        for (String charmName : List.of("Test Charm 0", "Test Charm 1")) {
+                            owned.lookupAll(".check-box").stream()
+                                    .map(CheckBox.class::cast)
+                                    .filter(check ->
+                                            ("Include " + charmName + " · Melee in the cost")
+                                                    .equals(check.getAccessibleText()))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .fire();
+                        }
+                        assertEquals("Combined cost: 7m, 1wp", total.getText());
+                        owned.getSelectionModel().selectNext();
+                        assertEquals("Second Charm description", description.getText());
+                        assertEquals("Combined cost: 7m, 1wp", total.getText());
                         assertEquals(List.of(4, 5, 6, 7, 8, 9), target.getItems());
                         assertEquals(
                                 List.of(
@@ -573,6 +710,8 @@ public class MainViewTest {
                         vm.loadCharacter(experienced);
                         assertTrue(tabs.getTabs().contains(gameplay));
                         assertEquals("", field.getText());
+                        assertEquals("Combined cost: —", total.getText());
+                        assertTrue(owned.getSelectionModel().isEmpty());
                         assertTrue(faces.getChildren().isEmpty());
                         assertEquals(7, target.getValue());
                         assertEquals(Doubling.TENS, doubling.getValue());

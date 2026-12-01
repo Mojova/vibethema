@@ -90,4 +90,20 @@ class WeaponDialogViewModelTest {
         assertEquals(Weapon.WeaponRange.THROWN, weapon.getRange());
         assertEquals(thrownSpec.getId(), weapon.getSpecialtyId());
     }
+
+    @Test
+    void editingWeaponPreservesItsAttackStyleAndSpecialty() {
+        var weapon = new Weapon("Staff");
+        weapon.setMartialArtsStyleId("staff-style");
+        var specialty = new Specialty("Sweeps", "Martial Arts");
+        specialties.add(specialty);
+        weapon.setSpecialtyId(specialty.getId());
+
+        var editor = new WeaponDialogViewModel(weapon, List.of(), specialties);
+        editor.nameProperty().set("Carved Staff");
+        var edited = editor.applyTo(Weapon.fromData(weapon.toData()));
+
+        assertEquals("staff-style", edited.getMartialArtsStyleId());
+        assertEquals(specialty.getId(), edited.getSpecialtyId());
+    }
 }

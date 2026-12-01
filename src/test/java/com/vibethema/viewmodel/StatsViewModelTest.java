@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vibethema.model.*;
+import com.vibethema.model.equipment.Armor;
 import com.vibethema.model.traits.Ability;
 import com.vibethema.model.traits.Attribute;
 import com.vibethema.model.traits.Specialty;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.utils.notifications.NotificationObserver;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -184,5 +186,36 @@ public class StatsViewModelTest {
         assertEquals("Evasion: 3", evasion.summaryProperty().get());
         assertEquals(
                 "(Dexterity 3 + Dodge 3) ÷ 2 = 3 (rounded up)", evasion.detailsProperty().get());
+    }
+
+    @Test
+    void evasionTracksEquippedArmorAndItsMobilityPenalty() {
+        var evasion = viewModel.getEvasion();
+        data.getAttribute(Attribute.DEXTERITY).set(3);
+        data.getAbility(Ability.DODGE).set(3);
+        data.getSpecialties().add(new Specialty("Against Archers", "Dodge"));
+        var medium = new Armor("Mail");
+        medium.setWeight(Armor.ArmorWeight.MEDIUM);
+        var heavy = new Armor("Plate");
+        heavy.setWeight(Armor.ArmorWeight.HEAVY);
+        data.getArmors().addAll(medium, heavy);
+        assertEquals("Evasion: 3 · 4 with Against Archers", evasion.summaryProperty().get());
+
+        medium.setEquipped(true);
+        assertEquals("Evasion: 2 · 3 with Against Archers", evasion.summaryProperty().get());
+        assertEquals(
+                "(Dexterity 3 + Dodge 3) ÷ 2 (rounded up) − 1 (armor) = 2\n"
+                        + "With Against Archers\n"
+                        + "(Dexterity 3 + Dodge 3 + 1) ÷ 2 (rounded up) − 1 (armor) = 3",
+                evasion.detailsProperty().get());
+
+        heavy.setEquipped(true);
+        assertEquals(1, data.evasionProperty().get());
+        heavy.setStatOverrides(Map.of(Armor.Stat.MOBILITY_PENALTY, 0));
+        assertEquals(3, data.evasionProperty().get());
+        medium.setEquipped(true);
+        assertEquals(2, data.evasionProperty().get());
+        data.getArmors().remove(medium);
+        assertEquals(3, data.evasionProperty().get());
     }
 }

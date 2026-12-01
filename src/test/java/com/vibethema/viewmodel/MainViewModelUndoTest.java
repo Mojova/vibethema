@@ -68,6 +68,37 @@ class MainViewModelUndoTest {
     }
 
     @Test
+    void combinedXpAwardUndoesAndRedoesAsOneAction() {
+        viewModel.currentTabIdProperty().set("Experience");
+        var experience = viewModel.getExperienceViewModel();
+        assertFalse(experience.addAward("Session 5", 0, 0));
+        assertFalse(experience.addAward("Session 5", 5, -4));
+        assertFalse(experience.addAward(" ", 5, 4));
+        assertFalse(viewModel.canUndoProperty().get());
+        assertTrue(data.getXpAwards().isEmpty());
+
+        assertTrue(experience.addAward("  Session 5  ", 5, 4));
+        assertEquals(2, data.getXpAwards().size());
+        assertTrue(
+                data.getXpAwards().stream()
+                        .allMatch(award -> award.getDescription().equals("Session 5")));
+        assertEquals(5, data.getExperienceStatus().totalRegularXpAwarded);
+        assertEquals(4, data.getExperienceStatus().totalSolarXpAwarded);
+
+        viewModel.undo();
+        assertTrue(data.getXpAwards().isEmpty());
+        assertFalse(viewModel.canUndoProperty().get());
+        viewModel.redo();
+        assertEquals(5, data.getExperienceStatus().totalRegularXpAwarded);
+        assertEquals(4, data.getExperienceStatus().totalSolarXpAwarded);
+
+        assertTrue(experience.addAward("Solar bonus", 0, 2));
+        assertEquals(3, data.getXpAwards().size());
+        assertEquals(5, data.getExperienceStatus().totalRegularXpAwarded);
+        assertEquals(6, data.getExperienceStatus().totalSolarXpAwarded);
+    }
+
+    @Test
     void testUndoTriggersTabSwitch() {
         // 1. Initial state on Stats tab
         viewModel.currentTabIdProperty().set("Stats");

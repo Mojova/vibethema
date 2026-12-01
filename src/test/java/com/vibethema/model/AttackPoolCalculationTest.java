@@ -2,6 +2,7 @@ package com.vibethema.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.Gson;
 import com.vibethema.model.combat.*;
 import com.vibethema.model.equipment.*;
 import com.vibethema.model.traits.*;
@@ -68,6 +69,48 @@ public class AttackPoolCalculationTest {
         // Base = Dex(4) + Archery(2) = 6
         // C: 6-2=4 | S: 6+4=10 | M: 6+2=8 | L: 6+0=6 | E: 6-2=4
         assertEquals("C:4 | S:10 | M:8 | L:6 | E:4", pool.getWitheringPool());
+        assertEquals(0, pool.getParry());
+    }
+
+    @Test
+    void weaponInstanceUsesSelectedStyleAndApplicableSpecialtyAcrossSaveAndLoad() {
+        data.getAttribute(Attribute.DEXTERITY).set(3);
+        data.getAbility(Ability.MELEE).set(2);
+        var weapon = new Weapon("Staff");
+        var secondWeapon = weapon.copy();
+        data.getWeapons().addAll(weapon, secondWeapon);
+        var style = new MartialArtsStyle("staff-style", "Staff Style", 3);
+        data.getMartialArtsStyles().add(style);
+        var meleeSpecialty = new Specialty("Staves", "Melee");
+        var martialArtsSpecialty = new Specialty("Sweeps", "Martial Arts");
+        data.getSpecialties().addAll(meleeSpecialty, martialArtsSpecialty);
+        weapon.setSpecialtyId(meleeSpecialty.getId());
+
+        assertEquals(6, data.getAttackPools().getFirst().getDecisivePool());
+        weapon.setMartialArtsStyleId(style.getId());
+        assertEquals(6, data.getAttackPools().getFirst().getDecisivePool());
+        assertEquals(4, data.getAttackPools().getFirst().getParry());
+        weapon.setSpecialtyId(martialArtsSpecialty.getId());
+        assertEquals(7, data.getAttackPools().getFirst().getDecisivePool());
+        assertEquals(5, data.getAttackPools().getFirst().getParry());
+        assertEquals(5, data.getAttackPools().getLast().getDecisivePool());
+
+        style.setRating(4);
+        style.setStyleName("Renamed Staff Style");
+        assertEquals("Renamed Staff Style", data.getAttackPools().getFirst().getAbilityName());
+        assertEquals("10", data.getAttackPools().getFirst().getWitheringPool());
+
+        var gson = new Gson();
+        var saved = gson.fromJson(gson.toJson(data.exportState()), CharacterSaveState.class);
+        var reopened = new CharacterData();
+        reopened.importState(saved, null);
+        assertEquals(style.getId(), reopened.getWeapons().getFirst().getMartialArtsStyleId());
+        assertEquals(8, reopened.getAttackPools().getFirst().getDecisivePool());
+        assertNull(reopened.getWeapons().getLast().getMartialArtsStyleId());
+
+        reopened.getMartialArtsStyles().clear();
+        assertEquals("Melee", reopened.getAttackPools().getFirst().getAbilityName());
+        assertEquals(5, reopened.getAttackPools().getFirst().getDecisivePool());
     }
 
     @Test

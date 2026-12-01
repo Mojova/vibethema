@@ -123,7 +123,9 @@ public class GameplayTab extends ScrollPane implements JavaView<GameplayViewMode
                         rerollMessage,
                         result);
         form.setMaxWidth(680);
-        VBox content = new VBox(form);
+        VBox diceColumn = new VBox(form);
+        HBox.setHgrow(diceColumn, Priority.ALWAYS);
+        HBox content = new HBox(24, diceColumn, new GameplayCharmsPane(viewModel.charms()));
         content.setPadding(new Insets(20));
         setContent(content);
     }

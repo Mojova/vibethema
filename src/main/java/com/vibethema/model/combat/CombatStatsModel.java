@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -45,6 +46,7 @@ public class CombatStatsModel {
         this.equipmentModel = equipmentModel;
         this.mysticModel = mysticModel;
         totalSoak.bind(naturalSoak.add(equipmentModel.armorSoakProperty()));
+        equipmentModel.armorMobilityPenaltyProperty().addListener(obs -> updateDerivedStats());
     }
 
     public void updateAll() {
@@ -70,7 +72,7 @@ public class CombatStatsModel {
         int resolveBase = (int) Math.ceil((wits + integrity) / 2.0);
         int guileBase = (int) Math.ceil((manipulation + socialize) / 2.0);
 
-        evasion.set(evasionBase);
+        evasion.set(evasionBase + equipmentModel.armorMobilityPenaltyProperty().get());
         resolve.set(resolveBase);
         guile.set(guileBase);
         joinBattle.set(wits + awareness);
@@ -137,22 +139,29 @@ public class CombatStatsModel {
         int str = traitModel.getAttribute(Attribute.STRENGTH).get();
 
         for (Weapon w : equipmentModel.getWeapons()) {
-            String abilityName = Ability.MELEE.getDisplayName();
-            if (w.getRange() == Weapon.WeaponRange.ARCHERY)
-                abilityName = Ability.ARCHERY.getDisplayName();
-            else if (w.getRange() == Weapon.WeaponRange.THROWN)
-                abilityName = Ability.THROWN.getDisplayName();
-            else if (w.getTags().contains("Brawl")) abilityName = Ability.BRAWL.getDisplayName();
-
-            int abil = traitModel.getAbilityRating(Ability.fromString(abilityName));
-            int spec = (w.getSpecialtyId() != null && !w.getSpecialtyId().isEmpty()) ? 1 : 0;
+            MartialArtsStyle style =
+                    traitModel.getMartialArtsStyles().stream()
+                            .filter(MartialArtsStyle::isLearned)
+                            .filter(candidate ->
+                                    candidate.getId().equals(w.getMartialArtsStyleId()))
+                            .findFirst()
+                            .orElse(null);
+            Ability ability = style == null ? w.getDefaultAttackAbility() : Ability.MARTIAL_ARTS;
+            String abilityName = style == null ? ability.getDisplayName() : style.getStyleName();
+            int rating = style == null ? traitModel.getAbilityRating(ability) : style.getRating();
+            boolean hasSpecialty =
+                    traitModel.getSpecialties().stream()
+                            .filter(specialty ->
+                                    Objects.equals(specialty.getId(), w.getSpecialtyId()))
+                            .anyMatch(specialty ->
+                                    specialty.isNamedForAbility(ability)
+                                            || specialty.isNamedForAbility(abilityName));
+            int base = dex + rating + (hasSpecialty ? 1 : 0);
 
             String witheringStr;
             if (w.getRange() == Weapon.WeaponRange.CLOSE) {
-                int withering = dex + abil + spec + w.getAccuracy();
-                witheringStr = String.valueOf(withering);
+                witheringStr = String.valueOf(base + w.getAccuracy());
             } else {
-                int base = dex + abil + spec;
                 int c = base + w.getCloseRangeBonus();
                 int s = base + w.getShortRangeBonus();
                 int m = base + w.getMediumRangeBonus();
@@ -161,11 +170,13 @@ public class CombatStatsModel {
                 witheringStr = String.format("C:%d | S:%d | M:%d | L:%d | E:%d", c, s, m, l, e);
             }
 
-            int decisive = dex + abil + spec;
             int damage = str + w.getDamage();
-            int parry = (int) Math.ceil((dex + abil) / 2.0) + w.getDefense();
+            int parry =
+                    w.getRange() == Weapon.WeaponRange.CLOSE
+                            ? (int) Math.ceil(base / 2.0) + w.getDefense()
+                            : 0;
 
-            newPools.add(new AttackPoolData(w, abilityName, witheringStr, decisive, damage, parry));
+            newPools.add(new AttackPoolData(w, abilityName, witheringStr, base, damage, parry));
         }
         attackPools.setAll(newPools);
     }

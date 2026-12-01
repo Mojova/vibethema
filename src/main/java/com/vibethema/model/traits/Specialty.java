@@ -52,9 +52,11 @@ public class Specialty {
     }
 
     public boolean isNamedForAbility(Ability ability) {
+        return isNamedForAbility(ability.getDisplayName());
+    }
+
+    public boolean isNamedForAbility(String ability) {
         String name = getName();
-        return ability.getDisplayName().equals(getAbility())
-                && name != null
-                && !name.trim().isEmpty();
+        return ability.equals(getAbility()) && name != null && !name.isBlank();
     }
 }

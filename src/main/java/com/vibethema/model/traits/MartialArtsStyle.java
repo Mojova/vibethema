@@ -49,6 +49,11 @@ public class MartialArtsStyle {
         return rating.get();
     }
 
+    public boolean isLearned() {
+        String name = getStyleName();
+        return getRating() > 0 && name != null && !name.isBlank();
+    }
+
     public void setRating(int rating) {
         this.rating.set(rating);
     }

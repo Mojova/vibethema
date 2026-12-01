@@ -412,6 +412,7 @@ public class MainViewModel implements ViewModel {
     }
 
     private void handlePostHistoryAction(UndoManager.UndoEntry entry) {
+        if (gameplayViewModel != null) gameplayViewModel.charms().refresh();
         if (entry.targetId() != null) {
             String currentTab = currentTabId.get();
             // If we are already in the correct context, trigger immediately.
@@ -689,7 +690,7 @@ public class MainViewModel implements ViewModel {
 
     public GameplayViewModel getGameplayViewModel() {
         if (gameplayViewModel == null) {
-            gameplayViewModel = new GameplayViewModel(data);
+            gameplayViewModel = new GameplayViewModel(data, this::resolveCharacterCharm);
         }
         return gameplayViewModel;
     }
@@ -820,6 +821,7 @@ public class MainViewModel implements ViewModel {
 
     public void refreshImportStatus() {
         charmDataService.invalidateIndex();
+        if (gameplayViewModel != null) gameplayViewModel.charms().refresh();
         charmViewModels.values().forEach(CharmsViewModel::refreshSpecialOption);
         meritService.invalidateCache();
         loadTagDescriptions();

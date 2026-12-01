@@ -7,6 +7,7 @@ import com.vibethema.model.progression.XpExpenditure;
 import com.vibethema.viewmodel.MainViewModel.CheckpointRequest;
 import com.vibethema.viewmodel.util.Messenger;
 import de.saxsys.mvvmfx.ViewModel;
+import java.util.ArrayList;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -30,9 +31,22 @@ public class ExperienceViewModel implements ViewModel {
     }
 
     public boolean addAward(String description, int amount, boolean solar) {
-        if (!validEntry(description, amount)) return false;
+        return solar ? addAward(description, 0, amount) : addAward(description, amount, 0);
+    }
+
+    public boolean addAward(String description, int regularAmount, int solarAmount) {
+        if (description == null
+                || description.isBlank()
+                || regularAmount < 0
+                || solarAmount < 0
+                || (regularAmount == 0 && solarAmount == 0)) return false;
+
+        String title = description.strip();
+        var entries = new ArrayList<XpAward>(2);
+        if (regularAmount > 0) entries.add(new XpAward(title, regularAmount, false));
+        if (solarAmount > 0) entries.add(new XpAward(title, solarAmount, true));
         checkpoint("Add XP award", "experience_log");
-        data.getXpAwards().add(new XpAward(description.strip(), amount, solar));
+        data.getXpAwards().addAll(entries);
         return true;
     }
 

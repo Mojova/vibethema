@@ -11,6 +11,7 @@ import com.vibethema.model.gameplay.DiceRerollRule.Target;
 import com.vibethema.model.gameplay.DiceRoller;
 import com.vibethema.model.gameplay.DiceRoller.Doubling;
 import com.vibethema.model.gameplay.DiceRoller.Rules;
+import com.vibethema.model.mystic.Charm;
 import de.saxsys.mvvmfx.ViewModel;
 import java.util.Optional;
 import java.util.function.Function;
@@ -32,6 +33,7 @@ import javafx.collections.ObservableSet;
 public class GameplayViewModel implements ViewModel {
     private final CharacterData character;
     private final RandomGenerator random;
+    private final GameplayCharmsViewModel charms;
     private final StringProperty expression = new SimpleStringProperty("");
     private final ObjectProperty<Integer> targetNumber =
             new SimpleObjectProperty<>(Rules.DEFAULT.targetNumber());
@@ -49,12 +51,22 @@ public class GameplayViewModel implements ViewModel {
     private final ReadOnlyObjectWrapper<DiceRoller.Result> result = new ReadOnlyObjectWrapper<>();
 
     public GameplayViewModel(CharacterData character) {
-        this(character, RandomGenerator.getDefault());
+        this(character, id -> null, RandomGenerator.getDefault());
     }
 
     GameplayViewModel(CharacterData character, RandomGenerator random) {
+        this(character, id -> null, random);
+    }
+
+    public GameplayViewModel(CharacterData character, Function<String, Charm> resolveCharm) {
+        this(character, resolveCharm, RandomGenerator.getDefault());
+    }
+
+    private GameplayViewModel(
+            CharacterData character, Function<String, Charm> resolveCharm, RandomGenerator random) {
         this.character = character;
         this.random = random;
+        this.charms = new GameplayCharmsViewModel(character, resolveCharm);
         InvalidationListener refresh = observable -> refreshPool();
         expression.addListener(refresh);
         character.getAttributes().values().forEach(rating -> rating.addListener(refresh));
@@ -76,6 +88,10 @@ public class GameplayViewModel implements ViewModel {
 
     public StringProperty expressionProperty() {
         return expression;
+    }
+
+    public GameplayCharmsViewModel charms() {
+        return charms;
     }
 
     public ObjectProperty<Integer> targetNumberProperty() {
@@ -176,6 +192,7 @@ public class GameplayViewModel implements ViewModel {
     }
 
     public void reset() {
+        charms.reset();
         expression.set("");
         targetNumber.set(Rules.DEFAULT.targetNumber());
         doubling.set(Rules.DEFAULT.doubling());

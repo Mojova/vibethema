@@ -117,6 +117,11 @@ public class MainView extends BorderPane implements JavaView<MainViewModel>, Ini
                                         "Gameplay",
                                         GameplayTab.class,
                                         viewModel.getGameplayViewModel()));
+        gameplayTab
+                .selectedProperty()
+                .addListener((obs, wasSelected, selected) -> {
+                    if (selected) viewModel.getGameplayViewModel().charms().refresh();
+                });
         viewModel
                 .getData()
                 .modeProperty()

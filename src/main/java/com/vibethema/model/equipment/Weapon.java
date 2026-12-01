@@ -1,5 +1,6 @@
 package com.vibethema.model.equipment;
 
+import com.vibethema.model.traits.Ability;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
@@ -98,6 +99,7 @@ public class Weapon {
             new SimpleObjectProperty<>(WeaponCategory.MEDIUM);
     private final ObservableList<String> tags = FXCollections.observableArrayList();
     private final StringProperty specialtyId = new SimpleStringProperty("");
+    private final StringProperty martialArtsStyleId = new SimpleStringProperty();
     private final BooleanProperty equipped = new SimpleBooleanProperty(false);
 
     // Stats
@@ -514,6 +516,29 @@ public class Weapon {
 
     public void setSpecialtyId(String id) {
         this.specialtyId.set(id);
+    }
+
+    public StringProperty martialArtsStyleIdProperty() {
+        return martialArtsStyleId;
+    }
+
+    public String getMartialArtsStyleId() {
+        return martialArtsStyleId.get();
+    }
+
+    public void setMartialArtsStyleId(String id) {
+        martialArtsStyleId.set(id);
+    }
+
+    public Ability getDefaultAttackAbility() {
+        return switch (getRange()) {
+            case ARCHERY -> Ability.ARCHERY;
+            case THROWN -> Ability.THROWN;
+            case CLOSE ->
+                    tags.stream().anyMatch("Brawl"::equalsIgnoreCase)
+                            ? Ability.BRAWL
+                            : Ability.MELEE;
+        };
     }
 
     public BooleanProperty equippedProperty() {
